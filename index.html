@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>壁纸 · Hypr Wallpaper</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/lucide.min.js"></script>
+  <script defer src="wallpapers.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="desktop" aria-hidden="true"></div>
+  <button id="reopen" class="reopen" hidden><i data-lucide="images"></i><span>壁纸</span></button>
+
+  <main id="picker" aria-label="壁纸选择器">
+    <div class="scrim"></div>
+    <header class="header">
+      <div class="identity"><i data-lucide="images"></i><h1>壁纸</h1><span class="header-divider"></span><span class="directory">/data/Wallpapers</span></div>
+      <div class="header-actions">
+        <button class="icon-button" id="settings-button" data-tooltip="外观设置" aria-label="外观设置" aria-expanded="false"><i data-lucide="sliders-horizontal"></i></button>
+        <button class="icon-button" id="close-button" data-tooltip="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="图片预览">
+      <button class="icon-button step previous" id="previous" aria-label="上一张" data-tooltip="上一张"><i data-lucide="chevron-left"></i></button>
+      <figure class="preview-figure">
+        <div class="preview-media" id="preview-media" aria-busy="true">
+          <img class="preview-image" id="preview-a" alt="" draggable="false">
+          <img class="preview-image" id="preview-b" alt="" draggable="false">
+          <div class="image-status" id="image-status" role="status"><i data-lucide="loader-circle"></i></div>
+        </div>
+        <figcaption class="image-details">
+          <div class="image-label"><h2 id="image-name"></h2><div class="image-facts"><span id="dimensions"></span><span class="fact-dot"></span><span id="file-type"></span><span id="current-badge" hidden>当前壁纸</span></div></div>
+          <div class="preview-actions"><button class="icon-button" id="favorite-button" aria-label="收藏图片" data-tooltip="收藏图片" aria-pressed="false"><i data-lucide="heart"></i></button><button class="apply-button" id="apply-button" disabled><i data-lucide="check"></i><span>应用壁纸</span></button></div>
+        </figcaption>
+      </figure>
+      <button class="icon-button step next" id="next" aria-label="下一张" data-tooltip="下一张"><i data-lucide="chevron-right"></i></button>
+      <div class="empty-state" id="empty-state" hidden><i data-lucide="search-x"></i><p>没有找到图片</p><button class="text-button" id="clear-filters">清除筛选</button></div>
+    </section>
+
+    <section class="filmstrip" aria-label="壁纸图库">
+      <div class="strip-toolbar">
+        <div class="collection-controls">
+          <button id="all-filter" class="collection-tab active" aria-pressed="true">全部图片 <span id="total-count">16</span></button>
+          <button id="favorite-filter" class="icon-button" aria-label="只看收藏" aria-pressed="false" data-tooltip="收藏"><i data-lucide="heart"></i></button>
+          <span class="toolbar-divider"></span>
+          <label class="search-field"><i data-lucide="search"></i><input id="search" type="search" placeholder="搜索图片" aria-label="搜索图片" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div class="strip-actions">
+          <span class="counter" id="counter">03 <span>/ 16</span></span>
+          <span class="toolbar-divider"></span>
+          <button class="icon-button" id="shuffle" aria-label="随机选择" data-tooltip="随机选择"><i data-lucide="shuffle"></i></button>
+          <button class="icon-button" id="scroll-left" aria-label="向左浏览" data-tooltip="向左浏览"><i data-lucide="arrow-left"></i></button>
+          <button class="icon-button" id="scroll-right" aria-label="向右浏览" data-tooltip="向右浏览"><i data-lucide="arrow-right"></i></button>
+        </div>
+      </div>
+      <div class="thumbnails" id="thumbnails" role="listbox" aria-label="选择预览图片"></div>
+      <div class="empty-strip" id="empty-strip" hidden>没有匹配的壁纸</div>
+    </section>
+
+    <aside class="settings" id="settings" aria-label="外观设置" hidden>
+      <div class="settings-heading"><h2>外观</h2><button class="icon-button" id="close-settings" aria-label="关闭设置"><i data-lucide="x"></i></button></div>
+      <div class="setting-row"><label for="animations">界面动画</label><input class="switch" id="animations" type="checkbox" role="switch" checked></div>
+      <div class="setting-range"><label for="dim">背景明暗 <output id="dim-value">72%</output></label><input id="dim" type="range" min="30" max="90" value="72"></div>
+      <div class="setting-range"><label for="thumbnail-size">缩略图大小 <output id="size-value">144</output></label><input id="thumbnail-size" type="range" min="96" max="192" step="8" value="144"></div>
+      <div class="setting-range"><label for="speed">动画时长 <output id="speed-value">220 ms</output></label><input id="speed" type="range" min="100" max="500" step="20" value="220"></div>
+      <div class="setting-row"><span>强调色</span><div class="swatches" role="group" aria-label="强调色"><button class="swatch selected" data-color="mint" style="--swatch:#bce6cb" aria-label="薄荷绿" aria-pressed="true"></button><button class="swatch" data-color="ice" style="--swatch:#abd6ef" aria-label="冰蓝" aria-pressed="false"></button><button class="swatch" data-color="rose" style="--swatch:#f1bdca" aria-label="玫瑰粉" aria-pressed="false"></button></div></div>
+      <button class="text-button reset" id="reset-settings"><i data-lucide="rotate-ccw"></i>恢复默认</button>
+    </aside>
+  </main>
+  <div class="toast" id="toast" role="status" hidden><i data-lucide="check"></i><span></span></div>
+</body>
+</html>

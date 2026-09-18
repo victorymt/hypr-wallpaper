@@ -1,0 +1,56 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { run, ipc, state, delay, dispatch, key, click, focusPreview, clickControl } = require('./native-input.cjs');
+const config = path.join(__dirname, 'input-probe');
+const probeState = () => JSON.parse(run('quickshell', ['-p', config, 'ipc', 'call', 'probe', 'status']));
+const probeWindow = () => JSON.parse(run('hyprctl', ['clients', '-j'])).find(client => client.title === 'Wallpaper input probe');
+const pointer = JSON.parse(run('hyprctl', ['cursorpos', '-j']));
+let testStarted = false;
+let probeStarted = false;
+
+(async () => {
+  assert.ok(state().configPath.startsWith('/tmp/'), 'Use an isolated test instance');
+  testStarted = true;
+  ipc('open');
+  await focusPreview();
+  run('quickshell', ['-p', config, '--no-duplicate', '--daemonize']);
+  probeStarted = true;
+  await delay(900);
+  const probe = probeWindow();
+  assert.ok(probe, 'Probe must be mapped');
+  const outside = { x: probe.at[0] + probe.size[0] - 40, y: probe.at[1] + 50 };
+  run('grim', ['/tmp/hypr-wallpaper-transparent-open.png']);
+  ipc('close');
+  await delay(600);
+  run('grim', ['/tmp/hypr-wallpaper-transparent-closed.png']);
+  ipc('open');
+  await focusPreview();
+  const before = probeState();
+  await click(outside.x, outside.y);
+  assert.equal(probeState().clicks, before.clicks + 1, 'transparent space passes clicks');
+  const selected = state().selectedId;
+  key('RIGHT');
+  await delay(150);
+  assert.equal(probeState().keys, before.keys + 1, 'underlying window receives keys');
+  assert.equal(state().selectedId, selected);
+  assert.equal(state().shown, true);
+  await focusPreview();
+  assert.equal(probeState().clicks, before.clicks + 1, 'preview captures clicks');
+  key('HOME');
+  await delay(300);
+  assert.equal(state().selectedId, 0);
+  assert.equal(probeState().keys, before.keys + 1, 'preview restores keyboard focus');
+  await clickControl('settings');
+  run('grim', ['/tmp/hypr-wallpaper-floating-settings.png']);
+  await click(outside.x, outside.y);
+  assert.equal(probeState().clicks, before.clicks + 2, 'settings do not block the desktop');
+  await clickControl('settings');
+  console.log('PASS transparent pointer regions, keyboard focus, and nonmodal settings');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(() => {
+  if (testStarted) ipc('close');
+  if (probeStarted) run('quickshell', ['-p', config, 'kill']);
+  if (testStarted) dispatch(`hl.dsp.cursor.move({x=${pointer.x},y=${pointer.y}})`);
+});

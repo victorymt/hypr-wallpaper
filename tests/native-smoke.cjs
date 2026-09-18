@@ -1,0 +1,144 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { focusPreview, clickControl } = require('./native-input.cjs');
+
+const root = path.resolve(__dirname, '..');
+const config = path.join(root, 'quickshell');
+const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 10000 }).trim();
+const ipc = method => run('quickshell', ['-p', config, 'ipc', 'call', 'wallpaper', method]);
+const state = () => JSON.parse(ipc('status'));
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const layers = () => Object.values(JSON.parse(run('hyprctl', ['layers', '-j']))).flatMap(monitor => Object.values(monitor.levels).flat()).filter(layer => layer.namespace === 'hypr-wallpaper-ui');
+const wallpaper = () => run('awww', ['query']);
+let testStarted = false;
+async function until(predicate, label) {
+  for (let i = 0; i < 60; i++) {
+    if (predicate(state())) return;
+    await delay(50);
+  }
+  throw new Error(`Timed out: ${label}; ${ipc('status')}`);
+}
+function key(key, mods = '') {
+  assert.equal(state().shown, true, 'Do not send input without the picker');
+  run('hyprctl', ['dispatch', `hl.dsp.send_shortcut({mods=${JSON.stringify(mods)}, key=${JSON.stringify(key)}})`]);
+}
+function passed(name) { console.log(`PASS ${name}`); }
+
+(async () => {
+  const initial = state();
+  assert.ok(initial.configPath.startsWith('/tmp/'), 'Run a dedicated instance with HYPR_WALLPAPER_CONFIG under /tmp');
+  testStarted = true;
+  const before = wallpaper();
+  ipc('open');
+  await until(s => s.previewReadyId === s.selectedId && s.selectedId >= 0, 'initial image');
+  await focusPreview();
+  if (process.argv.includes('--missing-image')) {
+    key('END');
+    await until(s => s.selectedId === 15 && s.previewError && s.previewReadyId === -1, 'missing image error');
+    key('RETURN');
+    assert.equal(state().busy, false);
+    key('HOME');
+    await until(s => s.previewReadyId === 0 && !s.previewError, 'recovery after missing image');
+    assert.equal(wallpaper(), before);
+    ipc('close');
+    passed('missing image disables apply and selecting a valid image recovers');
+    return;
+  }
+  assert.equal(state().count, 16);
+  assert.equal(layers().length, 1);
+  assert.equal(layers()[0].y, 0);
+  passed('one transparent surface with all 16 fixtures');
+
+  key('END');
+  await until(s => s.previewReadyId === 15, 'portrait');
+  key('HOME');
+  for (let i = 0; i < 8; i++) key('RIGHT');
+  await until(s => s.selectedId === 8 && s.previewReadyId === 8, 'rapid preview');
+  assert.equal(wallpaper(), before);
+  passed('portrait, rapid selection, and preview without wallpaper changes');
+
+  await clickControl('favorite');
+  await delay(350);
+  assert.ok(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(8));
+  await clickControl('favorite');
+  await delay(350);
+  assert.ok(!JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(8));
+  passed('favorite button adds and removes persistent favorites');
+
+  key('f', 'CTRL');
+  for (const character of 'lake') key(character);
+  await until(s => s.count === 4, 'filtered lake images');
+  const searchSelected = state().selectedId;
+  key('LEFT');
+  key('RETURN');
+  assert.equal(state().selectedId, searchSelected);
+  assert.equal(state().busy, false);
+  key('a', 'CTRL');
+  for (const character of 'zzzzzz') key(character);
+  await until(s => s.count === 0 && s.selectedId === -1, 'empty results');
+  key('a', 'CTRL');
+  key('BACKSPACE');
+  await until(s => s.count === 16 && s.selectedId >= 0 && s.previewReadyId === s.selectedId, 'search cleared and preview restored');
+  passed('search, empty state, and keyboard isolation in the search field');
+
+  key('ESCAPE');
+  await until(s => !s.mounted && !s.windowAlive && s.previewReadyId === -1, 'window unloaded');
+  assert.equal(layers().length, 0);
+  for (let i = 0; i < 5; i++) { ipc('open'); ipc('close'); ipc('open'); }
+  await until(s => s.shown && s.windowAlive && s.previewReadyId === s.selectedId, 'reopen after interrupted animation');
+  assert.equal(layers().length, 1);
+  await focusPreview();
+  passed('Escape releases the surface; interrupted open/close leaves one window');
+
+  key('HOME');
+  await until(s => s.previewReadyId === 0, 'first image');
+  key('RETURN');
+  assert.equal(state().busy, true);
+  key('RIGHT');
+  key('RETURN');
+  await until(s => !s.busy && s.completedId === 0, 'captured apply selection');
+  await delay(500);
+  assert.equal(state().shown, true);
+  assert.equal(state().selectedId, 1);
+  passed('single apply operation captures its target and preserves continued browsing');
+
+  await until(s => s.previewReadyId === 1, 'second image');
+  key('RETURN');
+  await until(s => s.completedId === 1 && !s.mounted && !s.windowAlive, 'completion closes picker');
+  assert.equal(wallpaper(), before);
+  assert.equal(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).selectedId, 1);
+  passed('simulated completion, resource release, and selection persistence');
+
+  ipc('open');
+  await until(s => s.shown && s.previewReadyId === 1, 'settings session');
+  await delay(350);
+  await clickControl('settings');
+  key('TAB'); key('SPACE');
+  key('TAB'); key('RIGHT');
+  key('TAB'); key('RIGHT');
+  key('TAB'); key('TAB'); key('SPACE');
+  await delay(350);
+  const appearance = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));
+  assert.equal(appearance.animations, false);
+  assert.equal('dim' in appearance, false);
+  assert.equal(appearance.thumbnailHeight, 152);
+  assert.equal(appearance.duration, 240);
+  assert.equal(appearance.accentName, 'ice');
+  key('TAB'); key('TAB'); key('SPACE');
+  key('TAB'); key('SPACE');
+  assert.equal(state().shown, true);
+  key('ESCAPE');
+  await until(s => !s.mounted, 'settings session closed');
+  const reset = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));
+  assert.equal(reset.animations, true);
+  assert.equal('dim' in reset, false);
+  assert.equal(reset.accentName, 'mint');
+  passed('settings keyboard cycle, controls, persistence, and reset');
+  console.log('Native smoke checks passed. Real wallpaper is unchanged.');
+})().catch(error => {
+  console.error(error);
+  try { if (testStarted) ipc('close'); } catch { }
+  process.exitCode = 1;
+});

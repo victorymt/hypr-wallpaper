@@ -1,0 +1,3 @@
+quickshell/.qmlls.ini
+quickshell/**/*.qmlc
+test-results/
