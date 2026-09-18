@@ -14,6 +14,9 @@ Singleton {
     property int applyEpoch: -1
     property int completionId: -1
     property string toast: ""
+    // Filled by the mounted FilmStrip with plain data only; no UI object is
+    // retained by the service. This makes IPC diagnostics reflect Image.Ready.
+    property var visibleThumbnailSnapshot: []
     readonly property bool canApply: shown && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy && !Gallery.loading && !Gallery.error
 
     function open() {
@@ -24,6 +27,7 @@ Singleton {
         autoClose.stop();
         mounted = true;
         shown = true;
+        visibleThumbnailSnapshot = [];
         Gallery.refresh();
     }
     function close() {
@@ -31,6 +35,7 @@ Singleton {
             return;
         ++epoch;
         shown = false;
+        visibleThumbnailSnapshot = [];
         autoClose.stop();
         Preferences.save();
         unmount.restart();
@@ -64,6 +69,9 @@ Singleton {
             renderedThumbCount: Gallery.renderedThumbCount,
             queuedThumbCount: Gallery.queuedThumbCount,
             activeRenderCount: Gallery.activeRenders,
+            visibleThumbs: visibleThumbnailSnapshot,
+            visibleThumbCount: visibleThumbnailSnapshot.filter(item => item.inViewport).length,
+            visibleThumbReadyCount: visibleThumbnailSnapshot.filter(item => item.inViewport && item.status === "ready").length,
             previewReadyId,
             previewError,
             busy: ApplyService.busy,

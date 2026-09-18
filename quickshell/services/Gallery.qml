@@ -15,13 +15,12 @@ Singleton {
     property bool updating: false
     property int nextId: 0
     property var ids: ({})
-    property var rendered: ({})
-    property var renderErrors: ({})
-    property var queued: []
-    property var inFlight: ({})
-    property int activeRenders: 0
-    property int renderRevision: 0
-    property int nextJobSequence: 0
+    readonly property var rendered: ImageRenderService.rendered
+    readonly property var renderErrors: ImageRenderService.renderErrors
+    readonly property var queued: ImageRenderService.queued
+    readonly property var inFlight: ImageRenderService.inFlight
+    readonly property int activeRenders: ImageRenderService.activeRenders
+    readonly property int renderRevision: ImageRenderService.revision
     readonly property var filtered: images.filter(item => (!favoritesOnly || Preferences.favorites.includes(item.path)) && item.name.toLowerCase().includes(query.trim().toLowerCase()))
     readonly property int currentIndex: filtered.findIndex(item => item.id === selectedId)
     readonly property var selected: images.find(item => item.id === selectedId) || null
@@ -47,7 +46,7 @@ Singleton {
         const ticket = ++scanTicket;
         loading = true;
         error = "";
-        queued = [];
+        ImageRenderService.reset();
         Backend.request("scan", {}, result => {
             if (ticket !== scanTicket) return;
             loading = false;
@@ -59,77 +58,15 @@ Singleton {
                 return Object.assign({id: ids[item.path]}, item);
             });
             // Recover externally deleted cache files when reopening the picker.
-            rendered = ({});
-            renderErrors = ({});
-            ++renderRevision;
+            ImageRenderService.reset();
             selectedId = images.find(item => item.path === wanted)?.id ?? -1;
             updating = false;
             reconcile();
             requestSelected();
         });
     }
-    function trimQueue() {
-        const previews = queued.filter(job => job.kind === "preview");
-        const thumbs = queued.filter(job => job.kind === "thumb")
-            .sort((left, right) => left.priority - right.priority || left.sequence - right.sequence)
-            .slice(0, 64);
-        queued = previews.concat(thumbs);
-    }
     function requestImage(item, kind, retry, priority) {
-        if (!item || item.error) return;
-        const key = item.key + ":" + kind;
-        if (retry) {
-            delete rendered[key];
-            delete renderErrors[key];
-            ++renderRevision;
-        }
-        if (rendered[key] || renderErrors[key] || inFlight[key]) return;
-        const normalizedPriority = typeof priority === "number" && isFinite(priority)
-            ? priority : kind === "preview" ? -1 : 100000;
-        const existing = queued.find(job => job.key === key);
-        if (existing) {
-            if (normalizedPriority < existing.priority) {
-                queued = queued.map(job => job.key === key
-                    ? Object.assign({}, job, {priority: normalizedPriority}) : job);
-                trimQueue();
-                pump();
-            }
-            return;
-        }
-        const job = {
-            key: key,
-            item: item,
-            kind: kind,
-            priority: kind === "preview" ? -1 : normalizedPriority,
-            sequence: nextJobSequence++
-        };
-        queued = [...queued, job];
-        trimQueue();
-        pump();
-    }
-    function pump() {
-        while (activeRenders < 2 && queued.length) {
-            let best = 0;
-            for (let index = 1; index < queued.length; ++index) {
-                const candidate = queued[index];
-                const current = queued[best];
-                if (candidate.priority < current.priority ||
-                    candidate.priority === current.priority && candidate.sequence < current.sequence)
-                    best = index;
-            }
-            const job = queued[best];
-            queued = queued.slice(0, best).concat(queued.slice(best + 1));
-            inFlight[job.key] = true;
-            ++activeRenders;
-            Backend.request("render", {path: job.item.path, key: job.item.key, kind: job.kind}, result => {
-                delete inFlight[job.key];
-                --activeRenders;
-                if (result.ok) rendered[job.key] = result.url;
-                else renderErrors[job.key] = result.error;
-                ++renderRevision;
-                Qt.callLater(pump);
-            });
-        }
+        ImageRenderService.requestImage(item, kind, retry, priority);
     }
     function requestSelected() {
         if (selected) requestImage(selected, "preview", false, -1);

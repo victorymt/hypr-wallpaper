@@ -79,15 +79,19 @@ then run `wall-theme`. The previous shell file is backed up as
 ### Structure
 
 - `backend/wallpaper.py`: image scanning, persistent previews, and supervised Matugen.
-- `quickshell/services`: preferences, gallery, backend transport, and application lifecycle.
+- `quickshell/services`: preferences, gallery, render scheduling, backend transport, and application lifecycle.
 - `quickshell/ui`: transparent overlay, bounded asynchronous preview, horizontal
   thumbnail list, and appearance settings.
 - `quickshell/components`: shared icon buttons, action buttons, and sliders.
 - `quickshell/data`: legacy image metadata for migration and local Lucide icons.
 
 `Picker` owns visibility and exposes `open`, `close`, `toggle`, and read-only
-`status` IPC methods. `Gallery` owns filtering and selection. `ApplyService`
-captures the selected original path and stays alive independently of the window.
+`status` IPC methods. `Gallery` owns filtering and selection, while
+`ImageRenderService` owns bounded preview/thumbnail rendering. `FilmStrip`
+submits a fresh viewport demand snapshot instead of accumulating requests from
+every recycled delegate; `status` also reports the actual `Image.Ready` state
+for visible cards. `ApplyService` captures the selected original path and stays
+alive independently of the window.
 
 Regenerate Quickshell fixture data and icons after updating prototype assets:
 

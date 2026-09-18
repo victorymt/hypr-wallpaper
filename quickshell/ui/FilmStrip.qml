@@ -93,23 +93,60 @@ Rectangle {
         list.forceLayout();
         modelResetPending = false;
         recenter();
-        Qt.callLater(requestVisibleThumbnails);
+        scheduleVisibleRequest();
     }
 
     function requestVisibleThumbnails() {
-        if (!carouselModel.length || !list.width || root.thumbnailWidth <= 0)
+        if (!carouselModel.length || !list.width || root.thumbnailWidth <= 0) {
+            ImageRenderService.updateThumbnailDemand([]);
+            Picker.visibleThumbnailSnapshot = [];
             return;
+        }
         const step = root.thumbnailWidth + root.thumbnailSpacing;
-        const first = Math.max(0, Math.floor(list.contentX / step) - 2);
+        const origin = list.originX || 0;
+        const first = Math.max(0, Math.floor((list.contentX - origin) / step) - 2);
         const last = Math.min(carouselModel.length - 1,
-                              Math.ceil((list.contentX + list.width) / step) + 2);
+                              Math.ceil((list.contentX + list.width - origin) / step) + 2);
         const center = list.contentX + list.width / 2;
+        const requests = [];
         for (let index = first; index <= last; ++index) {
             const item = carouselModel[index];
             if (!item) continue;
-            const itemCenter = index * step + root.thumbnailWidth / 2;
-            Gallery.requestImage(item, "thumb", false, Math.abs(itemCenter - center));
+            const itemCenter = origin + index * step + root.thumbnailWidth / 2;
+            requests.push({item: item, priority: Math.abs(itemCenter - center)});
         }
+        ImageRenderService.updateThumbnailDemand(requests);
+        publishVisibleThumbnailState(first, last);
+    }
+
+    function publishVisibleThumbnailState(first, last) {
+        const snapshot = [];
+        const step = root.thumbnailWidth + root.thumbnailSpacing;
+        const origin = list.originX || 0;
+        const visibleFirst = Math.max(0, Math.floor((list.contentX - origin) / step));
+        const visibleLast = Math.min(carouselModel.length - 1,
+                                     Math.ceil((list.contentX + list.width - origin) / step));
+        for (let index = first; index <= last; ++index) {
+            const item = carouselModel[index];
+            if (!item) continue;
+            const delegate = list.itemAtIndex(index);
+            snapshot.push({
+                id: item.id,
+                path: item.path,
+                inViewport: index >= visibleFirst && index <= visibleLast,
+                // ListView returns QQuickItem here; the bound delegate adds
+                // thumbnailState at runtime.
+                // qmllint disable missing-property
+                status: delegate ? delegate["thumbnailState"] : "unloaded"
+                // qmllint enable missing-property
+            });
+        }
+        Picker.visibleThumbnailSnapshot = snapshot;
+    }
+
+    function scheduleVisibleRequest() {
+        visibleRequestAttempts = 0;
+        visibleRequestTimer.restart();
     }
 
     function recenter() {
@@ -213,11 +250,11 @@ Rectangle {
 
     onThumbnailSpacingChanged: {
         Qt.callLater(recenter);
-        Qt.callLater(requestVisibleThumbnails);
+        scheduleVisibleRequest();
     }
     onThumbnailWidthChanged: {
         Qt.callLater(recenter);
-        Qt.callLater(requestVisibleThumbnails);
+        scheduleVisibleRequest();
     }
     Connections {
         target: Gallery
@@ -236,18 +273,23 @@ Rectangle {
     }
     Component.onCompleted: {
         scheduleModelReset();
-        Qt.callLater(requestVisibleThumbnails);
+        scheduleVisibleRequest();
     }
 
     // ListView can report zero-sized delegates while the first model is incubating.
-    // Retry the viewport calculation briefly so the initial visible cards cannot
-    // be lost before their positions settle.
+    // Retry a few times after a layout change, then let contentX changes drive
+    // subsequent demand snapshots. This avoids a permanent polling loop.
+    property int visibleRequestAttempts: 0
     Timer {
         id: visibleRequestTimer
         interval: 120
-        repeat: true
-        running: Picker.shown && Gallery.filtered.length > 0
-        onTriggered: root.requestVisibleThumbnails()
+        repeat: false
+        onTriggered: {
+            if (!Picker.shown || !Gallery.filtered.length) return;
+            root.requestVisibleThumbnails();
+            if (++root.visibleRequestAttempts < 3)
+                restart();
+        }
     }
 
     MouseArea {
@@ -515,9 +557,9 @@ Rectangle {
         onDraggingChanged: { if (dragging) snap.stop(); }
         onWidthChanged: {
             Qt.callLater(root.recenter);
-            Qt.callLater(root.requestVisibleThumbnails);
+            root.scheduleVisibleRequest();
         }
-        onContentXChanged: Qt.callLater(root.requestVisibleThumbnails)
+        onContentXChanged: root.scheduleVisibleRequest()
 
         delegate: AbstractButton {
             id: thumb
@@ -529,19 +571,12 @@ Rectangle {
             topPadding: root.waveHeadroom
             bottomPadding: root.scalePadding + 12
             property bool selected: Gallery.selectedId === modelData.id
-            readonly property bool nearViewport: x + width > list.contentX - width && x < list.contentX + list.width + width
-            readonly property int renderVersion: Gallery.renderRevision
-            function requestThumbnail() {
-                if (!nearViewport) return;
-                const center = list.contentX + list.width / 2;
-                Gallery.requestImage(modelData, "thumb", false,
-                                     Math.abs(x + width / 2 - center));
+            readonly property string thumbnailState: thumbnailImage.status === Image.Ready ? "ready"
+                : thumbnailImage.status === Image.Error ? "error" : "loading"
+            Connections {
+                target: thumbnailImage
+                function onStatusChanged() { Qt.callLater(root.requestVisibleThumbnails); }
             }
-            onNearViewportChanged: requestThumbnail()
-            onModelDataChanged: requestThumbnail()
-            onRenderVersionChanged: requestThumbnail()
-            Component.onCompleted: requestThumbnail()
-            ListView.onReused: requestThumbnail()
             readonly property real distance: Math.abs((x + width / 2) - (list.contentX + list.width / 2))
             readonly property real distanceRatio: Math.min(1, distance / Math.max(1, list.width / 2))
             readonly property real scaleValue: 1 + (Preferences.centerScale - 1) * (1 - distanceRatio)

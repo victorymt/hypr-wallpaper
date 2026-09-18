@@ -36,6 +36,7 @@ function passed(name) { console.log(`PASS ${name}`); }
   ipc('open');
   await until(s => s.previewReadyId === s.selectedId && s.selectedId >= 0, 'initial image');
   await until(s => s.renderedThumbCount >= Math.min(7, s.count), 'visible thumbnails');
+  await until(s => s.visibleThumbCount > 0 && s.visibleThumbReadyCount >= Math.min(5, s.visibleThumbCount), 'decoded visible thumbnails');
   assert.ok(state().queuedThumbCount <= 64);
   await focusPreview();
   if (process.argv.includes('--broken-image')) {
