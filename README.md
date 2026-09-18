@@ -10,10 +10,10 @@ Run the standalone Quickshell picker:
 
 The command starts the process if needed and toggles its window. It also accepts
 `start`, `open`, `close`, and `status`. The implementation targets Quickshell 0.3.1
-on Hyprland and uses the 16 images from the HTML prototype.
+on Hyprland and reads the full `/data/Wallpapers` library.
 
-This stage implements UI only. The apply button simulates a single asynchronous
-operation and shows completion without changing the wallpaper or running Matugen.
+The apply button runs `matugen image` on the selected original file, updating
+the wallpaper and application themes through your existing Matugen configuration.
 Only the unframed preview and the bottom thumbnail strip are visible. Surrounding
 space is transparent and passes pointer input to the desktop or windows below;
 the picker stays open. Keyboard focus follows clicks: click the picker to use
@@ -49,17 +49,45 @@ Existing `Super+W` is left intact. The equivalent IPC command, after startup, is
 qs -p /data/project/hypr-wallpaper/quickshell ipc call wallpaper toggle
 ```
 
+### Real wallpaper backend
+
+`wall-theme` in `~/.bashrc_person` opens this picker. The picker scans
+`/data/Wallpapers` (override with `HYPR_WALLPAPER_DIR`), creates on-demand
+thumbnails under `~/.cache/hypr-wallpaper`, and applies the selected original
+file with `matugen image`. Matugen's configured `awww` command and post-hooks
+remain the single source of truth for wallpaper and application theme updates.
+
+Install `uv`, Python 3.11+, Quickshell, and Matugen first. The first `launch.sh`
+invocation uses `uv sync --locked` to install Pillow in `.venv`.
+`HYPR_WALLPAPER_PYTHON`, `HYPR_WALLPAPER_CACHE`, and
+`HYPR_WALLPAPER_MATUGEN` are available for isolated tests or alternate installs.
+An application task is serialized with a user-level lock and times out after two
+minutes; failures remain visible in the picker and include a bounded diagnostic.
+The most recent Matugen result is stored in the cache's `last-apply.json`.
+
+JPG, JPEG, PNG, WebP, and GIF files are scanned recursively; GIF previews use the
+first frame. Thumbnails and previews are generated lazily, with the visible
+viewport prioritized and a loading placeholder shown while a thumbnail is being
+prepared. Reopening the picker or clicking refresh rescans the library.
+Favorites and the last selection use absolute paths; older numeric preferences
+are migrated using the prototype's image names.
+
+Reload the updated function in an existing terminal with `source ~/.bashrc_person`,
+then run `wall-theme`. The previous shell file is backed up as
+`~/.bashrc_person.bak-wall-theme-20260918` on this machine.
+
 ### Structure
 
-- `quickshell/services`: preferences, gallery, window lifecycle, and simulated apply.
+- `backend/wallpaper.py`: image scanning, persistent previews, and supervised Matugen.
+- `quickshell/services`: preferences, gallery, backend transport, and application lifecycle.
 - `quickshell/ui`: transparent overlay, bounded asynchronous preview, horizontal
   thumbnail list, and appearance settings.
 - `quickshell/components`: shared icon buttons, action buttons, and sliders.
-- `quickshell/data`: image metadata and Lucide icons generated from the prototype.
+- `quickshell/data`: legacy image metadata for migration and local Lucide icons.
 
 `Picker` owns visibility and exposes `open`, `close`, `toggle`, and read-only
 `status` IPC methods. `Gallery` owns filtering and selection. `ApplyService`
-captures the selected image ID and stays alive independently of the window.
+captures the selected original path and stays alive independently of the window.
 
 Regenerate Quickshell fixture data and icons after updating prototype assets:
 
@@ -67,7 +95,8 @@ Regenerate Quickshell fixture data and icons after updating prototype assets:
 node scripts/prepare-quickshell-assets.cjs
 ```
 
-Node and Python are not required to run the Quickshell UI.
+Python and Pillow run the local backend. Node is only needed for asset tooling
+and native interaction tests.
 
 ### Verification
 
@@ -75,27 +104,33 @@ Start the UI once, then run `bash scripts/check-qml.sh`. It uses Quickshell's
 generated type metadata and suppresses only the known static `PanelWindow`
 creation warning, which is checked at runtime.
 
-Native interaction checks use a dedicated test instance and the installed
-Hyprland Lua dispatcher API. Close any production instance of this picker first:
+Run backend checks with isolated temporary files:
 
 ```sh
-HYPR_WALLPAPER_CONFIG=/tmp/hypr-wallpaper-native-test.json ./launch.sh start
-node tests/native-smoke.cjs
-node tests/native-passthrough.cjs
-qs -p /data/project/hypr-wallpaper/quickshell kill
+uv run --locked python -m unittest discover -s tests -p 'backend_test.py' -v
+```
+
+Native interaction checks use a dedicated test instance and the installed
+Hyprland Lua dispatcher API. Stop this picker first with
+`quickshell -p quickshell kill`, then run:
+
+```sh
+node tests/run-native.cjs
+node tests/run-native.cjs --broken-image
 ```
 
 The tests briefly take keyboard focus and verify search, favorites, rapid
 selection, concurrent apply behavior, settings controls, persistence, window
-unloading, and unchanged awww state. `HYPR_WALLPAPER_CONFIG` isolates test settings.
+unloading, error recovery, and unchanged awww state. The runner creates a temporary
+16-image library, settings, cache, and fake Matugen executable under `/tmp`; it
+stops the test instance when finished and prints the artifact directory.
 The passthrough check opens a temporary input probe window and verifies pointer
 and keyboard routing with a Wayland virtual pointer. These checks need a C compiler,
 libwayland-client, wayland-scanner, and the wlr virtual-pointer protocol XML.
 Set `HYPR_WALLPAPER_POINTER_PROTOCOL` to its path if it is not in the system protocol
 directory or `~/Hyprland/protocols`. Build artifacts stay under `/tmp`.
-`HYPR_WALLPAPER_ASSETS` optionally points to a fixture directory. With that
-directory missing only `wallpaper-15.webp`, use `node tests/native-smoke.cjs
---missing-image` to check image failure and recovery. `HYPR_WALLPAPER_OPEN=1`
+The `--broken-image` run checks corrupt-image failure and recovery.
+`HYPR_WALLPAPER_OPEN=1`
 opens the window immediately when running `qs` directly.
 
 ## HTML Prototype

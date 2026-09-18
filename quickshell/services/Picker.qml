@@ -14,7 +14,7 @@ Singleton {
     property int applyEpoch: -1
     property int completionId: -1
     property string toast: ""
-    readonly property bool canApply: shown && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy
+    readonly property bool canApply: shown && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy && !Gallery.loading && !Gallery.error
 
     function open() {
         if (shown)
@@ -24,6 +24,7 @@ Singleton {
         autoClose.stop();
         mounted = true;
         shown = true;
+        Gallery.refresh();
     }
     function close() {
         if (!mounted)
@@ -56,11 +57,20 @@ Singleton {
             mounted,
             windowAlive,
             selectedId: Gallery.selectedId,
+            selectedPath: Gallery.selected?.path ?? "",
+            libraryLoading: Gallery.loading,
+            libraryError: Gallery.error,
             count: Gallery.filtered.length,
+            renderedThumbCount: Gallery.renderedThumbCount,
+            queuedThumbCount: Gallery.queuedThumbCount,
+            activeRenderCount: Gallery.activeRenders,
             previewReadyId,
             previewError,
             busy: ApplyService.busy,
             completedId: ApplyService.completedId,
+            pendingPath: ApplyService.pendingPath,
+            completedPath: ApplyService.completedPath,
+            applyError: ApplyService.error,
             configReady: Preferences.ready,
             configPath: Preferences.configPath,
             saveError: Preferences.saveError
@@ -90,11 +100,14 @@ Singleton {
     }
     Connections {
         target: ApplyService
+        function onFailed(message) {
+            if (root.shown && root.epoch === root.applyEpoch) root.notify(message);
+        }
         function onCompleted(imageId) {
             root.completionId = imageId;
             if (!root.shown || root.epoch !== root.applyEpoch)
                 return;
-            root.notify("演示完成");
+            root.notify("壁纸和主题已应用");
             if (Gallery.selectedId === imageId)
                 autoClose.restart();
         }

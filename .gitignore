@@ -1,3 +1,7 @@
 quickshell/.qmlls.ini
 quickshell/**/*.qmlc
 test-results/
+.venv/
+.uv-cache/
+__pycache__/
+*.pyc

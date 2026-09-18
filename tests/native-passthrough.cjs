@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { run, ipc, state, delay, dispatch, key, click, focusPreview, clickControl } = require('./native-input.cjs');
+const { run, ipc, state, delay, dispatch, key, click, geometry, focusPreview, clickControl } = require('./native-input.cjs');
 const config = path.join(__dirname, 'input-probe');
 const probeState = () => JSON.parse(run('quickshell', ['-p', config, 'ipc', 'call', 'probe', 'status']));
 const probeWindow = () => JSON.parse(run('hyprctl', ['clients', '-j'])).find(client => client.title === 'Wallpaper input probe');
@@ -18,7 +18,19 @@ let probeStarted = false;
   await delay(900);
   const probe = probeWindow();
   assert.ok(probe, 'Probe must be mapped');
-  const outside = { x: probe.at[0] + probe.size[0] - 40, y: probe.at[1] + 50 };
+  // Use a side gap, away from the preview, settings and top-corner notifications.
+  const g = geometry();
+  const previewWidth = Math.min(g.w >= 1700 ? 1120 : 980, g.w - (g.w < 650 ? 32 : 120));
+  const settingsLeft = g.x + g.w - Math.min(294, g.w - 32) - (g.w < 650 ? 16 : 28);
+  const gaps = [[g.x, g.x + (g.w - previewWidth) / 2],
+    [g.x + (g.w + previewWidth) / 2, settingsLeft]]
+    .map(([left, right]) => [Math.max(left + 12, probe.at[0] + 12), Math.min(right - 12, probe.at[0] + probe.size[0] - 12)])
+    .filter(([left, right]) => right > left).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+  assert.ok(gaps.length, 'Probe needs visible space beside the preview and settings');
+  const top = Math.max(probe.at[1] + 20, g.y + 200);
+  const bottom = Math.min(probe.at[1] + probe.size[1] - 20, g.y + g.stripY - 20);
+  assert.ok(bottom > top, 'Probe needs visible space above the filmstrip');
+  const outside = { x: (gaps[0][0] + gaps[0][1]) / 2, y: (top + bottom) / 2 };
   run('grim', ['/tmp/hypr-wallpaper-transparent-open.png']);
   ipc('close');
   await delay(600);

@@ -14,7 +14,7 @@ const layers = () => Object.values(JSON.parse(run('hyprctl', ['layers', '-j'])))
 const wallpaper = () => run('awww', ['query']);
 let testStarted = false;
 async function until(predicate, label) {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     if (predicate(state())) return;
     await delay(50);
   }
@@ -29,21 +29,25 @@ function passed(name) { console.log(`PASS ${name}`); }
 (async () => {
   const initial = state();
   assert.ok(initial.configPath.startsWith('/tmp/'), 'Run a dedicated instance with HYPR_WALLPAPER_CONFIG under /tmp');
+  assert.equal(initial.configPath, process.env.HYPR_WALLPAPER_CONFIG, 'Use node tests/run-native.cjs');
+  assert.ok(process.env.HYPR_WALLPAPER_TEST_LOG, 'Use the isolated fake Matugen runner');
   testStarted = true;
   const before = wallpaper();
   ipc('open');
   await until(s => s.previewReadyId === s.selectedId && s.selectedId >= 0, 'initial image');
+  await until(s => s.renderedThumbCount >= Math.min(7, s.count), 'visible thumbnails');
+  assert.ok(state().queuedThumbCount <= 64);
   await focusPreview();
-  if (process.argv.includes('--missing-image')) {
+  if (process.argv.includes('--broken-image')) {
     key('END');
-    await until(s => s.selectedId === 15 && s.previewError && s.previewReadyId === -1, 'missing image error');
+    await until(s => s.selectedId === 15 && s.previewError && s.previewReadyId === -1, 'broken image error');
     key('RETURN');
     assert.equal(state().busy, false);
     key('HOME');
     await until(s => s.previewReadyId === 0 && !s.previewError, 'recovery after missing image');
     assert.equal(wallpaper(), before);
     ipc('close');
-    passed('missing image disables apply and selecting a valid image recovers');
+    passed('broken image disables apply and selecting a valid image recovers');
     return;
   }
   assert.equal(state().count, 16);
@@ -61,10 +65,10 @@ function passed(name) { console.log(`PASS ${name}`); }
 
   await clickControl('favorite');
   await delay(350);
-  assert.ok(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(8));
+  assert.ok(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(state().selectedPath));
   await clickControl('favorite');
   await delay(350);
-  assert.ok(!JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(8));
+  assert.ok(!JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).favorites.includes(state().selectedPath));
   passed('favorite button adds and removes persistent favorites');
 
   key('f', 'CTRL');
@@ -99,6 +103,8 @@ function passed(name) { console.log(`PASS ${name}`); }
   key('RIGHT');
   key('RETURN');
   await until(s => !s.busy && s.completedId === 0, 'captured apply selection');
+  const applied = JSON.parse(fs.readFileSync(process.env.HYPR_WALLPAPER_TEST_LOG, 'utf8').trim().split('\n')[0]);
+  assert.deepEqual(applied, ['image', state().completedPath]);
   await delay(500);
   assert.equal(state().shown, true);
   assert.equal(state().selectedId, 1);
@@ -108,8 +114,22 @@ function passed(name) { console.log(`PASS ${name}`); }
   key('RETURN');
   await until(s => s.completedId === 1 && !s.mounted && !s.windowAlive, 'completion closes picker');
   assert.equal(wallpaper(), before);
-  assert.equal(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).selectedId, 1);
+  assert.equal(JSON.parse(fs.readFileSync(initial.configPath, 'utf8')).selectedPath, state().selectedPath);
   passed('simulated completion, resource release, and selection persistence');
+
+  ipc('open');
+  await until(s => s.shown && s.previewReadyId === 1, 'failure session');
+  await focusPreview();
+  fs.writeFileSync(process.env.HYPR_WALLPAPER_TEST_EXIT, '7');
+  key('RETURN');
+  await until(s => !s.busy && s.applyError.includes('7'), 'apply failure surfaced');
+  await delay(500);
+  assert.equal(state().shown, true, 'Failed apply keeps the picker open');
+  fs.writeFileSync(process.env.HYPR_WALLPAPER_TEST_EXIT, '0');
+  key('RETURN');
+  await until(s => !s.busy && !s.applyError && !s.mounted, 'retry succeeds');
+  assert.equal(wallpaper(), before);
+  passed('apply failure stays visible and a retry succeeds');
 
   ipc('open');
   await until(s => s.shown && s.previewReadyId === 1, 'settings session');
@@ -118,12 +138,18 @@ function passed(name) { console.log(`PASS ${name}`); }
   key('TAB'); key('SPACE');
   key('TAB'); key('RIGHT');
   key('TAB'); key('RIGHT');
-  key('TAB'); key('TAB'); key('SPACE');
+  // Spacing -> visible count -> scale -> inertia -> snap -> sensitivity -> duration.
+  for (let i = 0; i < 6; i++) key('TAB');
+  key('RIGHT');
+  // Duration -> infinite -> border -> radius -> width -> mint -> ice.
+  for (let i = 0; i < 6; i++) key('TAB');
+  key('SPACE');
   await delay(350);
   const appearance = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));
   assert.equal(appearance.animations, false);
   assert.equal('dim' in appearance, false);
   assert.equal(appearance.thumbnailHeight, 152);
+  assert.equal(appearance.thumbnailSpacing, 12);
   assert.equal(appearance.duration, 240);
   assert.equal(appearance.accentName, 'ice');
   key('TAB'); key('TAB'); key('SPACE');

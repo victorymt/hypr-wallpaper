@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../data/Wallpapers.js" as Legacy
 
 Singleton {
     id: root
@@ -22,7 +23,7 @@ Singleton {
     property int duration: 220
     property string accentName: "mint"
     property var favorites: []
-    property int selectedId: 2
+    property string selectedPath: ""
     property string saveError: ""
     readonly property string configPath: Quickshell.env("HYPR_WALLPAPER_CONFIG") || ((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/hypr-wallpaper/ui.json")
     // Kept as a public compatibility property for older components and IPC users.
@@ -64,8 +65,10 @@ Singleton {
             previewBorderWidth = clamp(state.previewBorderWidth, 0, 4, 1);
             duration = clamp(state.duration, 100, 500, 220);
             accentName = ["mint", "ice", "rose"].includes(state.accentName) ? state.accentName : "mint";
-            favorites = Array.isArray(state.favorites) ? [...new Set(state.favorites.filter(id => Number.isInteger(id) && id >= 0 && id < 16))] : [];
-            selectedId = clamp(state.selectedId, 0, 15, 2);
+            const directory = (Quickshell.env("HYPR_WALLPAPER_DIR") || "/data/Wallpapers").replace(/\/$/, "");
+            const legacyPath = id => Number.isInteger(id) && Legacy.entries[id] ? directory + "/" + Legacy.entries[id].name : "";
+            favorites = Array.isArray(state.favorites) ? [...new Set(state.favorites.map(value => typeof value === "string" ? value : legacyPath(value)).filter(value => value.startsWith("/")))] : [];
+            selectedPath = typeof state.selectedPath === "string" && state.selectedPath.startsWith("/") ? state.selectedPath : legacyPath(state.selectedId ?? 2);
         } catch (error) {
             console.warn("Wallpaper settings: using defaults:", error.message);
         }
@@ -81,6 +84,7 @@ Singleton {
             return;
         saveTimer.stop();
         settingsFile.setText(JSON.stringify({
+            version: 2,
             animations,
             thumbnailHeight,
             thumbnailSpacing,
@@ -96,7 +100,7 @@ Singleton {
             duration,
             accentName,
             favorites,
-            selectedId
+            selectedPath
         }, null, 2));
     }
     function resetAppearance() {
@@ -134,7 +138,7 @@ Singleton {
     onDurationChanged: scheduleSave()
     onAccentNameChanged: scheduleSave()
     onFavoritesChanged: scheduleSave()
-    onSelectedIdChanged: scheduleSave()
+    onSelectedPathChanged: scheduleSave()
 
     FileView {
         id: settingsFile

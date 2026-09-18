@@ -109,7 +109,7 @@ PanelWindow {
             visible: !Gallery.empty && window.reveal > 0
             MouseArea {
                 anchors.fill: parent
-                onPressed: preview.forceActiveFocus()
+                onPressed: mouse => { preview.forceActiveFocus(); mouse.accepted = false; }
             }
         }
 

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import qs.services
 import qs.components
 
@@ -28,15 +29,16 @@ Item {
         pending = null;
         Picker.previewReadyId = -1;
         Picker.previewError = "";
-        failed = false;
-        loading = !!Gallery.selected;
-        if (!Gallery.selected)
+        failed = !!Gallery.selectedError;
+        loading = !!Gallery.selected && !failed;
+        if (failed) { Picker.previewError = Gallery.selectedError; return; }
+        if (!Gallery.selected || !Gallery.selectedPreview)
             return;
         pending = imageComponent.createObject(root, {
             ticket: request,
             imageId: Gallery.selectedId
         });
-        pending.source = Gallery.asset(Gallery.selected.src);
+        pending.source = Gallery.selectedPreview;
     }
     function accept(image) {
         if (image !== pending || image.ticket !== request)
@@ -132,13 +134,37 @@ Item {
             font.pixelSize: 13
             color: Theme.text
         }
+            AbstractButton {
+                id: retryButton
+                visible: root.failed
+                anchors.horizontalCenter: parent.horizontalCenter
+                implicitWidth: 90
+                implicitHeight: 32
+                text: "重试"
+                Accessible.name: text
+                activeFocusOnTab: true
+                onClicked: Gallery.refresh()
+                background: Rectangle {
+                    radius: Theme.buttonRadius
+                    color: Theme.accent
+                    border.width: retryButton.visualFocus ? 2 : 0
+                    border.color: Theme.accentInk
+                }
+                contentItem: Text {
+                    text: "重试"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                }
+            }
         }
     }
     Connections {
         target: Gallery
-        function onSelectedIdChanged() {
-            root.loadSelection();
-        }
+        function onSelectedChanged() { Qt.callLater(root.loadSelection); }
+        function onSelectedPreviewChanged() { Qt.callLater(root.loadSelection); }
+        function onSelectedErrorChanged() { Qt.callLater(root.loadSelection); }
     }
     Component.onCompleted: loadSelection()
     Component.onDestruction: {

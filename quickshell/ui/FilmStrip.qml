@@ -24,7 +24,7 @@ Rectangle {
     readonly property real cornerRadius: Theme.panelRadius
     readonly property real contentPadding: compact ? 12 : 16
     readonly property int toolbarHeight: stacked ? 112 : 64
-    readonly property string message: Preferences.saveError || Picker.toast
+    readonly property string message: ApplyService.error || Gallery.error || Preferences.saveError || Picker.toast
     readonly property real waveAmplitude: Math.min(40, thumbnailHeight * 0.26)
     readonly property real scalePadding: Math.ceil(thumbnailHeight * (Preferences.centerScale - 1) / 2)
     readonly property real waveHeadroom: waveAmplitude + scalePadding + 8
@@ -93,6 +93,23 @@ Rectangle {
         list.forceLayout();
         modelResetPending = false;
         recenter();
+        Qt.callLater(requestVisibleThumbnails);
+    }
+
+    function requestVisibleThumbnails() {
+        if (!carouselModel.length || !list.width || root.thumbnailWidth <= 0)
+            return;
+        const step = root.thumbnailWidth + root.thumbnailSpacing;
+        const first = Math.max(0, Math.floor(list.contentX / step) - 2);
+        const last = Math.min(carouselModel.length - 1,
+                              Math.ceil((list.contentX + list.width) / step) + 2);
+        const center = list.contentX + list.width / 2;
+        for (let index = first; index <= last; ++index) {
+            const item = carouselModel[index];
+            if (!item) continue;
+            const itemCenter = index * step + root.thumbnailWidth / 2;
+            Gallery.requestImage(item, "thumb", false, Math.abs(itemCenter - center));
+        }
     }
 
     function recenter() {
@@ -194,8 +211,14 @@ Rectangle {
         selectVisual(rebaseLoop(index), true);
     }
 
-    onThumbnailSpacingChanged: Qt.callLater(recenter)
-    onThumbnailWidthChanged: Qt.callLater(recenter)
+    onThumbnailSpacingChanged: {
+        Qt.callLater(recenter);
+        Qt.callLater(requestVisibleThumbnails);
+    }
+    onThumbnailWidthChanged: {
+        Qt.callLater(recenter);
+        Qt.callLater(requestVisibleThumbnails);
+    }
     Connections {
         target: Gallery
         function onFilteredChanged() { root.scheduleModelReset(); }
@@ -211,7 +234,21 @@ Rectangle {
         target: Preferences
         function onInfiniteLoopChanged() { root.scheduleModelReset(); }
     }
-    Component.onCompleted: scheduleModelReset()
+    Component.onCompleted: {
+        scheduleModelReset();
+        Qt.callLater(requestVisibleThumbnails);
+    }
+
+    // ListView can report zero-sized delegates while the first model is incubating.
+    // Retry the viewport calculation briefly so the initial visible cards cannot
+    // be lost before their positions settle.
+    Timer {
+        id: visibleRequestTimer
+        interval: 120
+        repeat: true
+        running: Picker.shown && Gallery.filtered.length > 0
+        onTriggered: root.requestVisibleThumbnails()
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -368,6 +405,13 @@ Rectangle {
             Layout.rightMargin: 8
         }
         IconButton {
+            text: "刷新图片库"
+            iconName: "RotateCcw"
+            activeFocusOnTab: false
+            enabled: !Gallery.loading
+            onClicked: Gallery.refresh()
+        }
+        IconButton {
             text: "随机选择"
             iconName: "Shuffle"
             enabled: Gallery.filtered.length > 1
@@ -396,7 +440,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.message || (Gallery.selected ? Gallery.selected.width + " × " + Gallery.selected.height + " · " + Gallery.selected.name.split(".").pop().toUpperCase() : "")
-                color: Preferences.saveError ? Theme.error : root.message ? Theme.accentInk : Theme.muted
+                color: ApplyService.error || Gallery.error || Preferences.saveError ? Theme.error : root.message ? Theme.accentInk : Theme.muted
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 elide: Text.ElideRight
@@ -415,11 +459,11 @@ Rectangle {
             onClicked: Gallery.move(1)
         }
         IconButton {
-            text: Preferences.favorites.includes(Gallery.selectedId) ? "取消收藏" : "收藏图片"
+            text: Gallery.favorite(Gallery.selected) ? "取消收藏" : "收藏图片"
             iconName: "Heart"
             enabled: !Gallery.empty
-            highlighted: Preferences.favorites.includes(Gallery.selectedId)
-            onClicked: Preferences.toggleFavorite(Gallery.selectedId)
+            highlighted: Gallery.favorite(Gallery.selected)
+            onClicked: Preferences.toggleFavorite(Gallery.selected.path)
         }
         ActionButton {
             implicitWidth: root.compact ? 100 : 130
@@ -469,7 +513,11 @@ Rectangle {
                 root.snapToNearest();
         }
         onDraggingChanged: { if (dragging) snap.stop(); }
-        onWidthChanged: Qt.callLater(root.recenter)
+        onWidthChanged: {
+            Qt.callLater(root.recenter);
+            Qt.callLater(root.requestVisibleThumbnails);
+        }
+        onContentXChanged: Qt.callLater(root.requestVisibleThumbnails)
 
         delegate: AbstractButton {
             id: thumb
@@ -481,6 +529,19 @@ Rectangle {
             topPadding: root.waveHeadroom
             bottomPadding: root.scalePadding + 12
             property bool selected: Gallery.selectedId === modelData.id
+            readonly property bool nearViewport: x + width > list.contentX - width && x < list.contentX + list.width + width
+            readonly property int renderVersion: Gallery.renderRevision
+            function requestThumbnail() {
+                if (!nearViewport) return;
+                const center = list.contentX + list.width / 2;
+                Gallery.requestImage(modelData, "thumb", false,
+                                     Math.abs(x + width / 2 - center));
+            }
+            onNearViewportChanged: requestThumbnail()
+            onModelDataChanged: requestThumbnail()
+            onRenderVersionChanged: requestThumbnail()
+            Component.onCompleted: requestThumbnail()
+            ListView.onReused: requestThumbnail()
             readonly property real distance: Math.abs((x + width / 2) - (list.contentX + list.width / 2))
             readonly property real distanceRatio: Math.min(1, distance / Math.max(1, list.width / 2))
             readonly property real scaleValue: 1 + (Preferences.centerScale - 1) * (1 - distanceRatio)
@@ -523,13 +584,52 @@ Rectangle {
                         }
                     }
                 ]
-                Image {
+                Rectangle {
+                    id: thumbnailPlaceholder
                     anchors.fill: parent
-                    source: Gallery.asset(thumb.modelData.thumb)
+                    visible: !thumbnailImage.visible
+                    color: Gallery.imageError(thumb.modelData, "thumb") ? Theme.surfaceHover : Theme.thumbnail
+                    opacity: 0.92
+                    Icon {
+                        anchors.centerIn: parent
+                        name: Gallery.imageError(thumb.modelData, "thumb") ? "ImageOff" : "LoaderCircle"
+                        color: Gallery.imageError(thumb.modelData, "thumb") ? Theme.muted : Theme.accentInk
+                        width: 24
+                        height: 24
+                        RotationAnimator on rotation {
+                            from: 0
+                            to: 360
+                            duration: 900
+                            loops: Animation.Infinite
+                            running: thumbnailPlaceholder.visible && !Gallery.imageError(thumb.modelData, "thumb") && Preferences.animations
+                        }
+                    }
+                    Text {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            bottom: parent.bottom
+                            leftMargin: 10
+                            rightMargin: 10
+                            bottomMargin: 10
+                        }
+                        text: thumb.modelData.name
+                        elide: Text.ElideMiddle
+                        horizontalAlignment: Text.AlignHCenter
+                        color: Theme.muted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 9
+                    }
+                }
+                Image {
+                    id: thumbnailImage
+                    anchors.fill: parent
+                    source: Gallery.imageUrl(thumb.modelData, "thumb")
                     sourceSize: Qt.size(480, 300)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
+                    visible: status === Image.Ready
                     opacity: thumb.selected ? 1 : thumb.hovered ? 0.98 : 0.82
                     Behavior on opacity {
                         NumberAnimation {
@@ -584,7 +684,7 @@ Rectangle {
                     styleColor: "#a0000000"
                 }
                 Icon {
-                    visible: Preferences.favorites.includes(thumb.modelData.id)
+                    visible: Gallery.favorite(thumb.modelData)
                     anchors {
                         right: parent.right
                         bottom: parent.bottom
@@ -640,7 +740,7 @@ Rectangle {
     Text {
         anchors.centerIn: list
         visible: Gallery.empty
-        text: "没有匹配的壁纸"
+        text: Gallery.loading ? "正在读取图片库…" : Gallery.error ? "图片库无法读取，请刷新重试" : !Gallery.images.length ? "壁纸目录为空" : "没有匹配的壁纸"
         color: Theme.muted
         font.family: Theme.fontFamily
         font.pixelSize: 13
