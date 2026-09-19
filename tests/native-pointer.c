@@ -24,7 +24,8 @@ static void removed(void *data, struct wl_registry *registry, uint32_t name) {
 }
 
 int main(int argc, char **argv) {
-    const int move_only = argc == 6 && strcmp(argv[5], "--move-only") == 0;
+    const int move_only = (argc == 6 || argc == 8) && strcmp(argv[5], "--move-only") == 0;
+    const int hold_ms = move_only && argc == 8 && strcmp(argv[6], "--hold-ms") == 0 ? atoi(argv[7]) : 0;
     const int drag = argc == 8 && strcmp(argv[5], "--drag") == 0;
     if (argc != 5 && !move_only && !drag) return 2;
     struct wl_display *display = wl_display_connect(NULL);
@@ -72,6 +73,8 @@ int main(int argc, char **argv) {
         zwlr_virtual_pointer_v1_button(pointer, time + 2, 272, WL_POINTER_BUTTON_STATE_RELEASED);
         zwlr_virtual_pointer_v1_frame(pointer);
         wl_display_roundtrip(display);
+    } else if (hold_ms > 0) {
+        usleep((useconds_t)hold_ms * 1000);
     }
     zwlr_virtual_pointer_v1_destroy(pointer);
     zwlr_virtual_pointer_manager_v1_destroy(manager);

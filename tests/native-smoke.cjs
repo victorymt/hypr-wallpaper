@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { focusPreview, clickControl, click, drag, geometry } = require('./native-input.cjs');
+const { focusPreview, clickControl, click, drag, movePointer, holdPointer, geometry } = require('./native-input.cjs');
 
 const root = path.resolve(__dirname, '..');
 const config = path.join(root, 'quickshell');
@@ -70,8 +70,32 @@ function passed(name) { console.log(`PASS ${name}`); }
   const preferences = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));
   const thumbnailHeight = g.h < 600 ? 96 : preferences.thumbnailHeight ?? 144;
   const scalePadding = Math.ceil(thumbnailHeight * ((preferences.centerScale ?? 1.22) - 1) / 2);
+  const stripWidth = g.w - g.margin * 2 - (g.w < 1200 ? 24 : 32);
+  const stripX = g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16);
+  const thumbnailY = g.y + g.h - scalePadding - 12 - thumbnailHeight / 2;
+  const hoverTarget = visible.find(item => item.inViewport
+    && item.x > 0
+    && item.x + item.width < stripWidth
+    && item.id !== state().selectedId);
+  assert.ok(hoverTarget, 'a safe thumbnail hover target');
+  const selectedBeforeHover = state().selectedId;
+  const hoverPointer = holdPointer(stripX + hoverTarget.x + hoverTarget.width / 2, thumbnailY, 5000);
+  try {
+    await until(s => s.ui?.preview?.hoverCandidateId === hoverTarget.id, 'hover candidate');
+    await until(s => s.ui?.preview?.hoverPreviewId === hoverTarget.id, 'hover preview');
+    assert.equal(state().ui.preview.hoverPreviewKind, 'preview', 'hover uses the full preview cache');
+    assert.equal(state().selectedId, selectedBeforeHover, 'hover preview does not change selection');
+    passed('hover delay previews the pointed thumbnail without changing selection');
+  } finally {
+    hoverPointer.kill('SIGTERM');
+    await delay(100);
+    await movePointer(1, 1);
+  }
+  await until(s => s.ui?.preview?.hoverPreviewId === -1, 'hover preview cleared after leaving');
+  passed('leaving the thumbnail restores the selected preview');
+
   await click(g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16) + candidate.x + candidate.width / 2,
-    g.y + g.h - scalePadding - 12 - thumbnailHeight / 2);
+    thumbnailY);
   await until(s => s.selectedId === candidate.id && s.previewReadyId === candidate.id, 'clicked thumbnail preview');
   const clicked = state().visibleThumbs.find(item => item.id === candidate.id && Math.abs(item.x - candidate.x) < 1);
   assert.ok(clicked, 'clicking a thumbnail preserves its viewport position');
@@ -79,13 +103,10 @@ function passed(name) { console.log(`PASS ${name}`); }
 
   // Drag the strip and verify the item that lands at the viewport center is
   // also the image selected by Gallery and shown by PreviewPane.
-  const stripWidth = g.w - g.margin * 2 - (g.w < 1200 ? 24 : 32);
   const dragSource = state().visibleThumbs.find(item => item.inViewport
     && item.x > item.width * 1.5
     && item.x + item.width < stripWidth - item.width * 1.5);
   assert.ok(dragSource, 'a safe thumbnail drag source');
-  const thumbnailY = g.y + g.h - scalePadding - 12 - thumbnailHeight / 2;
-  const stripX = g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16);
   const sourceX = stripX + dragSource.x + dragSource.width / 2;
   await drag(sourceX, thumbnailY, sourceX - dragSource.width * 1.8, thumbnailY);
   function centeredThumbnail(snapshot) {

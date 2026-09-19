@@ -13,6 +13,13 @@ Item {
     property int request: 0
     property bool loading: false
     property bool failed: false
+    property var hoverItem: null
+    property string hoverSource: ""
+    property bool hoverReady: false
+    property bool hoverRequestIssued: false
+    property Item hoverPreviewObject: null
+    readonly property string hoverPreviewKind: hoverSource ? "preview" : ""
+    readonly property int hoverPreviewId: hoverReady && !failed && hoverItem ? hoverItem.id : -1
     signal detailsRequested(Item origin)
     readonly property var inputRegions: {
         const regions = [];
@@ -51,6 +58,55 @@ Item {
         });
         pending.source = Gallery.selectedPreview;
     }
+
+    function showHoverPreview(item) {
+        if (!item || item.id === Gallery.selectedId) {
+            if (hoverItem)
+                clearHoverPreview();
+            return;
+        }
+        hoverItem = item;
+        release(hoverPreviewObject);
+        hoverPreviewObject = null;
+        hoverSource = "";
+        hoverReady = false;
+        hoverRequestIssued = false;
+        refreshHoverPreview();
+    }
+
+    function refreshHoverPreview() {
+        if (!hoverItem)
+            return;
+        const source = ImageRenderService.imageUrl(hoverItem, "preview");
+        if (source) {
+            hoverSource = source;
+            hoverRequestIssued = false;
+            if (!hoverPreviewObject) {
+                hoverPreviewObject = imageComponent.createObject(root, {
+                    ticket: request, imageId: hoverItem.id,
+                    ratio: hoverItem.width / hoverItem.height, isHover: true
+                });
+                hoverPreviewObject.source = source;
+            }
+            return;
+        }
+        if (hoverRequestIssued || Gallery.imageError(hoverItem, "preview"))
+            return;
+        hoverRequestIssued = true;
+        Gallery.requestImage(hoverItem, "preview", false, -1);
+    }
+
+    function clearHoverPreview() {
+        const hadHover = !!hoverItem || !!hoverSource || hoverRequestIssued;
+        hoverItem = null;
+        release(hoverPreviewObject);
+        hoverPreviewObject = null;
+        hoverSource = "";
+        hoverReady = false;
+        hoverRequestIssued = false;
+        if (hadHover)
+            Gallery.requestSelected();
+    }
     function accept(image) {
         if (image !== pending || image.ticket !== request)
             return;
@@ -77,6 +133,13 @@ Item {
         cleanup.restart();
     }
 
+    function acceptHover(image) {
+        if (image !== hoverPreviewObject || image.status !== Image.Ready || !hoverItem)
+            return;
+        hoverReady = true;
+        image.opacity = 1;
+    }
+
     Component {
         id: imageComponent
         ClippingRectangle {
@@ -84,9 +147,10 @@ Item {
             property int ticket: 0
             property int imageId: -1
             property real ratio: 1
+            property bool isHover: false
             property alias source: image.source
             readonly property int status: image.status
-            onStatusChanged: root.accept(slot)
+            onStatusChanged: slot.isHover ? root.acceptHover(slot) : root.accept(slot)
             anchors.centerIn: parent
             width: Math.min(root.width, root.height * ratio)
             height: width / ratio
@@ -107,7 +171,7 @@ Item {
             Image {
                 id: image
                 anchors.fill: parent
-                asynchronous: true
+                asynchronous: !slot.isHover
                 cache: false
                 retainWhileLoading: true
                 fillMode: Image.PreserveAspectFit
@@ -199,6 +263,10 @@ Item {
         function onSelectedChanged() { Qt.callLater(root.loadSelection); }
         function onSelectedPreviewChanged() { Qt.callLater(root.loadSelection); }
         function onSelectedErrorChanged() { Qt.callLater(root.loadSelection); }
+    }
+    Connections {
+        target: ImageRenderService
+        function onRevisionChanged() { Qt.callLater(root.refreshHoverPreview); }
     }
     Component.onCompleted: loadSelection()
     Component.onDestruction: {

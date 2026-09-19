@@ -19,6 +19,7 @@ Item {
     property bool adjustingPosition: false
     property bool modelResetPending: false
     property bool snapSelectionPending: false
+    property var hoverCandidate: null
     readonly property real thumbnailWidth: Math.max(80, Math.min(thumbnailHeight * 1.6, (Math.max(1, list.width) - thumbnailSpacing * Math.max(0, Preferences.visibleCount - 1)) / Math.max(1, Preferences.visibleCount)))
     readonly property real waveAmplitude: Math.min(28, thumbnailHeight * 0.18)
     readonly property real scalePadding: Math.ceil(thumbnailHeight * (Preferences.centerScale - 1) / 2)
@@ -31,15 +32,18 @@ Item {
     // index/position conversion must use the same origin.
     readonly property real listOriginX: list.originX || 0
     readonly property real viewportCenterX: list.contentX + list.width / 2
-    readonly property bool waveActive: waveHover.hovered && waveHover.enabled
+    readonly property bool waveActive: Preferences.animations && waveHover.hovered && waveHover.enabled
+    readonly property int hoverCandidateId: hoverCandidate ? hoverCandidate.id : -1
     readonly property real waveFocusX: waveActive
-        ? list.contentX + waveHover.point.position.x
+        ? list.contentX + waveHover.point.position.x - list.x
         : viewportCenterX
     implicitHeight: thumbnailHeight + waveHeadroom + scalePadding + 12
     signal selectionRequested(int imageId)
     signal applyRequested
     signal thumbnailDemandChanged(var demands)
     signal visibleSnapshotChanged(var snapshot)
+    signal hoverPreviewRequested(var item)
+    signal hoverPreviewCleared
     function publishSnapshot(snapshot) { visibleSnapshotChanged(snapshot); }
     function rebuildModel() {
         const source = root.images;
@@ -61,6 +65,32 @@ Item {
         snap.stop();
         list.cancelFlick();
         Qt.callLater(() => adjustingPosition = false);
+    }
+
+    function beginHoverPreview(item) {
+        if (!item || !root.active || root.settingsOpen || list.dragging)
+            return;
+        if (item.id === root.selectedId) {
+            hoverCandidate = null;
+            hoverPreviewTimer.stop();
+            root.cancelHoverPreview();
+            return;
+        }
+        hoverCandidate = item;
+        hoverPreviewTimer.restart();
+    }
+
+    function endHoverPreview(item) {
+        if (hoverCandidate && item && hoverCandidate.id === item.id) {
+            hoverCandidate = null;
+            hoverPreviewTimer.stop();
+        }
+    }
+
+    function cancelHoverPreview() {
+        hoverCandidate = null;
+        hoverPreviewTimer.stop();
+        hoverPreviewCleared();
     }
 
     function scheduleModelReset() {
@@ -289,8 +319,15 @@ Item {
         Qt.callLater(recenter);
         scheduleVisibleRequest();
     }
-    onImagesChanged: scheduleModelReset()
+    onImagesChanged: {
+        root.cancelHoverPreview();
+        scheduleModelReset();
+    }
+    onActiveChanged: if (!active) root.cancelHoverPreview()
+    onSettingsOpenChanged: if (settingsOpen) root.cancelHoverPreview()
     onSelectedIdChanged: {
+        if (hoverCandidate)
+            root.cancelHoverPreview();
         if (selectingVisual || modelResetPending) return;
         snapSelectionPending = false;
         const index = images.findIndex(item => item.id === selectedId);
@@ -352,6 +389,9 @@ Item {
             if (dragging) {
                 root.snapSelectionPending = false;
                 snap.stop();
+                root.cancelHoverPreview();
+            } else if (root.hoverCandidate) {
+                hoverPreviewTimer.restart();
             }
         }
         onWidthChanged: {
@@ -381,10 +421,12 @@ Item {
             scaleValue: 1 + (Preferences.centerScale - 1) * focusWeight
             waveWeight: root.waveActive ? focusWeight : 0
             waveOffset: -root.waveAmplitude * waveWeight
+            onHoveredChanged: hovered ? root.beginHoverPreview(modelData) : root.endHoverPreview(modelData)
             onDecoded: Qt.callLater(root.requestVisibleThumbnails)
             onPressed: {
                 root.snapSelectionPending = false;
                 root.stopMotion();
+                root.cancelHoverPreview();
             }
             onClicked: {
                 root.forceActiveFocus();
@@ -404,17 +446,21 @@ Item {
             }
         }
     }
-    // ListView reparents its children into the scrolling contentItem. Keep the
-    // hover surface outside it so pointer coordinates stay in the viewport.
-    Item {
-        x: list.x
-        y: list.y
-        width: list.width
-        height: list.height
-        HoverHandler {
-            id: waveHover
-            blocking: false
-            enabled: Preferences.animations && !root.settingsOpen
+    // Observe the common ancestor, so a sibling hover surface cannot obscure
+    // the thumbnail buttons. Coordinates stay outside the scrolling content.
+    HoverHandler {
+        id: waveHover
+        blocking: false
+        enabled: !root.settingsOpen
+        onHoveredChanged: if (!hovered) root.cancelHoverPreview()
+    }
+    Timer {
+        id: hoverPreviewTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (root.hoverCandidate && root.active && !root.settingsOpen && !list.dragging)
+                root.hoverPreviewRequested(root.hoverCandidate);
         }
     }
     SpringAnimation {

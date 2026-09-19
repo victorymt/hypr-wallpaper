@@ -10,10 +10,13 @@ Rectangle {
     property string errorMessage: ""
     signal settingsRequested
     signal detailsRequested(Item origin)
+    signal hoverPreviewRequested(var item)
+    signal hoverPreviewCleared
     readonly property bool searchHasFocus: toolbar.searchHasFocus
     readonly property real cornerRadius: Theme.panelRadius
     readonly property real contentPadding: width < 650 ? 12 : 16
     readonly property int toolbarHeight: toolbar.implicitHeight
+    readonly property int hoverCandidateId: carousel.hoverCandidateId
     readonly property string message: errorMessage || Picker.toast
     height: toolbarHeight + carousel.implicitHeight
     color: Theme.panel
@@ -70,6 +73,8 @@ Rectangle {
         emptyMessage: Gallery.loading ? "正在读取图片库…" : Gallery.error ? "图片库无法读取，请刷新重试" : !Gallery.images.length ? "壁纸目录为空" : "没有匹配的壁纸"
         onSelectionRequested: imageId => Gallery.select(imageId)
         onApplyRequested: Picker.requestApply()
+        onHoverPreviewRequested: item => root.hoverPreviewRequested(item)
+        onHoverPreviewCleared: root.hoverPreviewCleared()
         onThumbnailDemandChanged: demands => ImageRenderService.updateThumbnailDemand(demands)
         onVisibleSnapshotChanged: snapshot => Picker.visibleThumbnailSnapshot = snapshot
     }

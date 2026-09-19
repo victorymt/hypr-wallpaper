@@ -1,7 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 10000 }).trim();
 const config = path.resolve(__dirname, '../quickshell');
@@ -40,6 +40,14 @@ async function pointerAction(x, y, moveOnly = false, endpoint = null) {
 }
 const click = (x, y) => pointerAction(x, y);
 const movePointer = (x, y) => pointerAction(x, y, true);
+function holdPointer(x, y, holdMs = 1500) {
+  preparePointer();
+  const monitor = JSON.parse(run('hyprctl', ['monitors', '-j']))[0];
+  const args = [x, y, monitor.width / monitor.scale, monitor.height / monitor.scale]
+    .map(value => String(Math.round(value)));
+  args.push('--move-only', '--hold-ms', String(Math.round(holdMs)));
+  return spawn(pointerBinary, args, { stdio: ['ignore', 'ignore', 'inherit'] });
+}
 const drag = (x, y, endX, endY) => pointerAction(x, y, false, {x: endX, y: endY});
 function geometry() {
   const g = layers()[0];
@@ -81,4 +89,4 @@ async function clickControl(control) {
   if (control === 'favorite') offset += 2 * (36 + g.gap) + g.applyWidth + g.gap;
   await click(g.x + g.w - offset, g.y + g.controlsY);
 }
-module.exports = { run, ipc, state, delay, dispatch, key, click, drag, movePointer, geometry, focusPreview, clickControl };
+module.exports = { run, ipc, state, delay, dispatch, key, click, drag, movePointer, holdPointer, geometry, focusPreview, clickControl };

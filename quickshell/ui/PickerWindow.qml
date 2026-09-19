@@ -113,7 +113,10 @@ PanelWindow {
             detailsScroll: details.scrollSnapshot(),
             preview: preview.front ? Object.assign(itemRect(preview.front), {
                 radius: preview.front.radius, borderWidth: preview.front.border.width,
-                slots: (preview.front ? 1 : 0) + (preview.retiring ? 1 : 0) + (preview.pending ? 1 : 0)
+                slots: (preview.front ? 1 : 0) + (preview.retiring ? 1 : 0) + (preview.pending ? 1 : 0),
+                hoverCandidateId: filmstrip.hoverCandidateId,
+                hoverPreviewId: preview.hoverPreviewId,
+                hoverPreviewKind: preview.hoverPreviewKind
             }) : null
         };
     }
@@ -219,6 +222,8 @@ PanelWindow {
             errorMessage: window.errors[0]?.message ?? ""
             onSettingsRequested: window.settingsOpen = !window.settingsOpen
             onDetailsRequested: origin => window.openDetails(origin)
+            onHoverPreviewRequested: item => preview.showHoverPreview(item)
+            onHoverPreviewCleared: preview.clearHoverPreview()
         }
 
         SettingsPanel {
