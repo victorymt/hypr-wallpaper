@@ -26,10 +26,12 @@ Singleton {
     // Pastels are fills; these darker companions keep text and focus rings legible.
     readonly property color accentInk: Preferences.accentName === "ice" ? "#366c87" : Preferences.accentName === "rose" ? "#93513e" : "#396e59"
 
-    // The thumbnail rail sits over the wallpaper and needs a deeper, cooler
-    // set of surfaces than the rest of the light clay UI.
-    readonly property color thumbnailRailBackdrop: "#54030b12"
-    readonly property color thumbnailRailBackdropEdge: "#7a173a3e"
+    // The thumbnail rail fades into the artwork instead of drawing a second
+    // rounded panel behind the cards.
+    readonly property color thumbnailRailFadeTop: "#00101820"
+    readonly property color thumbnailRailFadeMid: "#58101820"
+    readonly property color thumbnailRailFadeBottom: "#e607131b"
+    readonly property color thumbnailRailEdgeGlow: "#7ab6d9d0"
     readonly property color thumbnailRailSurface: "#b20a1a22"
     readonly property color thumbnailRailBorder: "#b7d5e2de"
     readonly property color thumbnailRailSelected: accent

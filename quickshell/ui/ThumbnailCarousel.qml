@@ -387,21 +387,6 @@ Item {
         }
     }
 
-    Rectangle {
-        id: railBackdrop
-        z: -2
-        anchors.fill: parent
-        radius: 24
-        color: Theme.thumbnailRailBackdrop
-        border.width: 1
-        border.color: Theme.thumbnailRailBackdropEdge
-        opacity: 0.94
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#d9071118" }
-            GradientStop { position: 0.56; color: "#ee06131b" }
-            GradientStop { position: 1.0; color: "#f00a1820" }
-        }
-    }
     Canvas {
         id: railArc
         z: 0

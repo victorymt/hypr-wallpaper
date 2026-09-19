@@ -48,8 +48,36 @@ Rectangle {
         anchors.fill: parent
         onPressed: root.forceActiveFocus()
     }
+    Rectangle {
+        id: railSurface
+        z: 1
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: toolbar.bottom
+            bottom: parent.bottom
+        }
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: Theme.thumbnailRailFadeTop }
+            GradientStop { position: 0.36; color: Theme.thumbnailRailFadeMid }
+            GradientStop { position: 0.76; color: Theme.thumbnailRailFadeBottom }
+            GradientStop { position: 1.0; color: Theme.thumbnailRailFadeBottom }
+        }
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+            }
+            height: 1
+            color: Theme.thumbnailRailEdgeGlow
+            opacity: 0.48
+        }
+    }
     GalleryToolbar {
         id: toolbar
+        z: 3
         width: parent.width
         height: implicitHeight
         settingsOpen: root.settingsOpen
@@ -60,6 +88,7 @@ Rectangle {
     }
     ThumbnailCarousel {
         id: carousel
+        z: 2
         y: root.toolbarHeight
         width: parent.width
         height: implicitHeight
