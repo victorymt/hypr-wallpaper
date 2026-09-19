@@ -35,11 +35,11 @@ Singleton {
 
     function imageUrl(item, kind) {
         const revision = renderRevision;
-        return rendered[item.key + ":" + kind] || "";
+        return ImageRenderService.imageUrl(item, kind);
     }
     function imageError(item, kind) {
         const revision = renderRevision;
-        return item.error || renderErrors[item.key + ":" + kind] || "";
+        return ImageRenderService.imageError(item, kind);
     }
     function refresh() {
         if (!Preferences.ready || loading) return;
@@ -63,13 +63,14 @@ Singleton {
             updating = false;
             reconcile();
             requestSelected();
-        });
+        }, {recover: true});
     }
     function requestImage(item, kind, retry, priority) {
         ImageRenderService.requestImage(item, kind, retry, priority);
     }
     function requestSelected() {
-        if (selected) requestImage(selected, "preview", false, -1);
+        // null clears pending previews when filtering removes the selection.
+        requestImage(selected, "preview", false, -1);
     }
     function retryPreview() { requestImage(selected, "preview", true, -1); }
     function favorite(item) { return !!item && Preferences.favorites.includes(item.path); }
@@ -95,6 +96,12 @@ Singleton {
     }
     onFilteredChanged: reconcile()
     onSelectedChanged: requestSelected()
+    Connections {
+        target: Backend
+        function onErrorChanged() {
+            if (Backend.error) root.error = Backend.error;
+        }
+    }
     Connections {
         target: Preferences
         function onReadyChanged() { if (Preferences.ready && Picker.shown) root.refresh(); }

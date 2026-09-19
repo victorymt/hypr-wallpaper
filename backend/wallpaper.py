@@ -7,16 +7,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import signal
-import selectors
-import subprocess
 import sys
 import tempfile
 import threading
-import time
 import warnings
 
 from PIL import Image, ImageOps
+
+if __package__:
+    from .process_runner import run_supervised
+else:  # Keep the direct script CLI used by Quickshell.
+    from process_runner import run_supervised
 
 FORMATS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 CACHE_VERSION = 2
@@ -218,73 +219,14 @@ def apply_image(path, cache, timeout=120):
         with image.open("rb") as source:
             source.read(1)
         executable = os.environ.get("HYPR_WALLPAPER_MATUGEN", "matugen")
-        error = ""
-        tail = bytearray()
-        process = subprocess.Popen([executable, "image", str(image)], stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
-
-        def terminate_group():
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                return
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                pass
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait()
-
-        def interrupted(signum, frame):
-            terminate_group()
-            raise SystemExit(128 + signum)
-
-        previous_handlers = {}
-        if threading.current_thread() is threading.main_thread():
-            for sig in (signal.SIGTERM, signal.SIGINT):
-                previous_handlers[sig] = signal.signal(sig, interrupted)
-        try:
-            os.set_blocking(process.stdout.fileno(), False)
-            deadline = time.monotonic() + timeout
-            with selectors.DefaultSelector() as selector:
-                selector.register(process.stdout, selectors.EVENT_READ)
-                while True:
-                    for event, _ in selector.select(0.05):
-                        block = os.read(event.fd, 65536)
-                        if block:
-                            tail = (tail + block)[-8192:]
-                        else:
-                            selector.unregister(event.fileobj)
-                    if process.poll() is not None:
-                        # Drain available bytes, without waiting for background hooks
-                        # that inherited stdout to exit or close their pipe.
-                        while True:
-                            try:
-                                block = os.read(process.stdout.fileno(), 65536)
-                            except BlockingIOError:
-                                break
-                            if not block:
-                                break
-                            tail = (tail + block)[-8192:]
-                        break
-                    if time.monotonic() >= deadline:
-                        terminate_group()
-                        error = "应用超时，部分主题可能已更新，请重试"
-                        break
-        finally:
-            process.stdout.close()
-            for sig, handler in previous_handlers.items():
-                signal.signal(sig, handler)
-        diagnostic = tail[-8192:].decode("utf-8", errors="replace")
-        atomic_json(cache / "last-apply.json", {"path": str(image), "exitCode": process.returncode,
-                                              "error": error, "diagnostic": diagnostic})
-        if error or process.returncode != 0:
-            return {"ok": False, "exitCode": process.returncode,
-                    "error": error or f"应用失败（退出码 {process.returncode}），部分主题可能已更新",
-                    "diagnostic": diagnostic}
+        result = run_supervised([executable, "image", str(image)], timeout=timeout)
+        error = "应用超时，部分主题可能已更新，请重试" if result.timed_out else ""
+        atomic_json(cache / "last-apply.json", {"path": str(image), "exitCode": result.exit_code,
+                                              "error": error, "diagnostic": result.diagnostic})
+        if error or result.exit_code != 0:
+            return {"ok": False, "exitCode": result.exit_code,
+                    "error": error or f"应用失败（退出码 {result.exit_code}），部分主题可能已更新",
+                    "diagnostic": result.diagnostic}
         return {"ok": True, "path": str(image), "exitCode": 0}
 
 

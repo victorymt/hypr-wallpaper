@@ -1,19 +1,29 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import Quickshell.Widgets
 import qs.services
 import qs.components
 
 Item {
     id: root
-    property Image front: null
-    property Image retiring: null
-    property Image pending: null
+    property ClippingRectangle front: null
+    property ClippingRectangle retiring: null
+    property ClippingRectangle pending: null
     property int request: 0
     property bool loading: false
     property bool failed: false
-    readonly property real inputWidth: failed || !front ? (statusMessage.visible ? statusMessage.width : 0) : Math.max(front.paintedWidth, retiring?.paintedWidth ?? 0)
-    readonly property real inputHeight: failed || !front ? (statusMessage.visible ? statusMessage.height : 0) : Math.max(front.paintedHeight, retiring?.paintedHeight ?? 0)
+    signal detailsRequested(Item origin)
+    readonly property var inputRegions: {
+        const regions = [];
+        for (const slot of [front, retiring]) {
+            if (slot && slot.visible && slot.opacity > 0)
+                regions.push({x: slot.x, y: slot.y, width: slot.width, height: slot.height, radius: slot.radius});
+        }
+        if (statusMessage.visible)
+            regions.push({x: statusMessage.x, y: statusMessage.y, width: statusMessage.width, height: statusMessage.height, radius: statusMessage.radius});
+        return regions;
+    }
 
     function release(image) {
         if (!image)
@@ -36,7 +46,8 @@ Item {
             return;
         pending = imageComponent.createObject(root, {
             ticket: request,
-            imageId: Gallery.selectedId
+            imageId: Gallery.selectedId,
+            ratio: Gallery.selected.width / Gallery.selected.height
         });
         pending.source = Gallery.selectedPreview;
     }
@@ -68,16 +79,23 @@ Item {
 
     Component {
         id: imageComponent
-        Image {
-            id: image
+        ClippingRectangle {
+            id: slot
             property int ticket: 0
             property int imageId: -1
-            anchors.fill: parent
-            asynchronous: true
-            cache: false
-            retainWhileLoading: true
-            fillMode: Image.PreserveAspectFit
-            sourceSize: Qt.size(1920, 1440)
+            property real ratio: 1
+            property alias source: image.source
+            readonly property int status: image.status
+            onStatusChanged: root.accept(slot)
+            anchors.centerIn: parent
+            width: Math.min(root.width, root.height * ratio)
+            height: width / ratio
+            radius: Math.min(Preferences.previewRadius, width / 2, height / 2)
+            color: "transparent"
+            border.width: Preferences.previewBorder ? Preferences.previewBorderWidth : 0
+            border.color: Theme.highlight
+            contentUnderBorder: true
+            contentInsideBorder: false
             opacity: 0
             visible: !root.failed
             Behavior on opacity {
@@ -86,7 +104,15 @@ Item {
                     easing.type: Easing.OutCubic
                 }
             }
-            onStatusChanged: root.accept(image)
+            Image {
+                id: image
+                anchors.fill: parent
+                asynchronous: true
+                cache: false
+                retainWhileLoading: true
+                fillMode: Image.PreserveAspectFit
+                sourceSize: Qt.size(1920, 1440)
+            }
         }
     }
     Timer {
@@ -140,7 +166,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 implicitWidth: 90
                 implicitHeight: 32
-                text: "重试"
+                text: "刷新重试"
                 Accessible.name: text
                 activeFocusOnTab: true
                 onClicked: Gallery.refresh()
@@ -151,12 +177,20 @@ Item {
                     border.color: Theme.accentInk
                 }
                 contentItem: Text {
-                    text: "重试"
+                    text: retryButton.text
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     color: Theme.text
                     font.family: Theme.fontFamily
                 }
+            }
+            ActionButton {
+                id: detailsButton
+                objectName: "previewDetails"
+                visible: root.failed
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "问题详情"
+                onClicked: root.detailsRequested(detailsButton)
             }
         }
     }

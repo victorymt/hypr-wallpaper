@@ -25,6 +25,9 @@ Singleton {
     property var favorites: []
     property string selectedPath: ""
     property string saveError: ""
+    property string saveErrorStage: ""
+    property string saveErrorDetail: ""
+    property bool retryingSave: false
     readonly property string configPath: Quickshell.env("HYPR_WALLPAPER_CONFIG") || ((Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/hypr-wallpaper/ui.json")
     // Kept as a public compatibility property for older components and IPC users.
     readonly property color accent: accentName === "ice" ? "#c0dfee" : accentName === "rose" ? "#f3cebf" : "#bee3d2"
@@ -80,10 +83,20 @@ Singleton {
             saveTimer.restart();
     }
     function save() {
-        if (!ready)
+        if (!ready || retryingSave || saveErrorStage === "read")
             return;
         saveTimer.stop();
-        settingsFile.setText(JSON.stringify({
+        if (saveErrorStage === "write") {
+            // FileView caches even a failed write. Reload its baseline before
+            // submitting the same content again so setText cannot skip it.
+            retryingSave = true;
+            settingsFile.reload();
+            return;
+        }
+        settingsFile.setText(serialized());
+    }
+    function serialized() {
+        return JSON.stringify({
             version: 2,
             animations,
             thumbnailHeight,
@@ -101,7 +114,20 @@ Singleton {
             accentName,
             favorites,
             selectedPath
-        }, null, 2));
+        }, null, 2);
+    }
+    function clearSaveError() {
+        saveError = "";
+        saveErrorStage = "";
+        saveErrorDetail = "";
+    }
+    function finishSaveRetry(loaded) {
+        retryingSave = false;
+        const desired = serialized();
+        if (loaded && settingsFile.text() === desired)
+            clearSaveError();
+        else
+            settingsFile.setText(desired);
     }
     function resetAppearance() {
         animations = true;
@@ -147,17 +173,29 @@ Singleton {
         printErrors: false
         atomicWrites: true
         onLoaded: {
-            if (!root.ready)
+            if (root.retryingSave)
+                Qt.callLater(() => root.finishSaveRetry(true));
+            else if (!root.ready)
                 root.restore(text());
         }
         onLoadFailed: error => {
+            if (root.retryingSave) {
+                Qt.callLater(() => root.finishSaveRetry(false));
+                return;
+            }
             if (!root.ready)
                 root.ready = true;
-            if (error !== FileViewError.FileNotFound)
+            if (error !== FileViewError.FileNotFound) {
+                root.saveErrorStage = "read";
+                root.saveErrorDetail = FileViewError.toString(error) + "\n" + root.configPath
+                    + "\n本次会话暂停保存设置。修复文件后，请重启壁纸选择器。";
                 root.saveError = "无法读取设置";
+            }
         }
-        onSaved: root.saveError = ""
+        onSaved: root.clearSaveError()
         onSaveFailed: error => {
+            root.saveErrorStage = "write";
+            root.saveErrorDetail = FileViewError.toString(error) + "\n" + root.configPath;
             root.saveError = "设置保存失败";
             console.warn("Wallpaper settings write failed:", FileViewError.toString(error));
         }

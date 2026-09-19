@@ -54,7 +54,23 @@ async function focusPreview() {
   await click(g.x + g.w / 2, g.y + g.stripY / 2);
 }
 async function clickControl(control) {
+  const actual = state().ui?.controls?.[control];
+  if (actual) {
+    if (!actual.enabled) throw new Error(`Control is disabled: ${control}`);
+    await click(actual.x + actual.width / 2, actual.y + actual.height / 2);
+    return;
+  }
   const g = geometry();
+  if (control === 'refresh') {
+    const stripWidth = g.w - g.margin * 2;
+    const padding = stripWidth < 650 ? 12 : 16;
+    const spacing = stripWidth < 650 ? 8 : 14;
+    const stacked = stripWidth < 1200;
+    const width = stacked ? stripWidth - padding * 2 : Math.min(610, stripWidth * 0.42);
+    await click(g.x + g.margin + padding + width - 18 - 36 - spacing,
+      g.y + g.stripY + (stacked ? 26 : 32));
+    return;
+  }
   let offset = g.margin + 18;
   if (control === 'settings') offset += 36 + g.gap;
   if (control === 'favorite') offset += 2 * (36 + g.gap) + g.applyWidth + g.gap;

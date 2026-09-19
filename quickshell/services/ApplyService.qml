@@ -58,11 +58,14 @@ Singleton {
             }
         }
         stderr: SplitParser { onRead: data => root.diagnostic = (root.diagnostic + "\n" + data).slice(-8192) }
-        onExited: function(exitCode, exitStatus) {
+        // QProcess::ExitStatus is absent from the installed type metadata.
+        // qmllint disable signal-handler-parameters
+        onExited: function(exitCode) {
             if (root.result?.diagnostic) root.diagnostic = root.result.diagnostic;
             root.finish(exitCode === 0 && root.result?.ok === true,
                         root.result?.error || "无法运行壁纸后端，请检查依赖或日志");
         }
+        // qmllint enable signal-handler-parameters
     }
     Timer {
         id: startup

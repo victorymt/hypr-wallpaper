@@ -35,6 +35,8 @@ ColumnLayout {
     }
     Slider {
         id: slider
+        objectName: root.objectName
+        readonly property Item focusRevealItem: root
         KeyNavigation.tab: root.nextFocus
         KeyNavigation.backtab: root.previousFocus
         Layout.fillWidth: true

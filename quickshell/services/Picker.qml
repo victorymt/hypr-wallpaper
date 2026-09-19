@@ -17,6 +17,8 @@ Singleton {
     // Filled by the mounted FilmStrip with plain data only; no UI object is
     // retained by the service. This makes IPC diagnostics reflect Image.Ready.
     property var visibleThumbnailSnapshot: []
+    // Plain UI data only; the service never keeps references to window objects.
+    property var uiSnapshot: ({})
     readonly property bool canApply: shown && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy && !Gallery.loading && !Gallery.error
 
     function open() {
@@ -65,6 +67,9 @@ Singleton {
             selectedPath: Gallery.selected?.path ?? "",
             libraryLoading: Gallery.loading,
             libraryError: Gallery.error,
+            backendState: Backend.state,
+            backendError: Backend.error,
+            pendingRequestCount: Backend.pendingCount,
             count: Gallery.filtered.length,
             renderedThumbCount: Gallery.renderedThumbCount,
             queuedThumbCount: Gallery.queuedThumbCount,
@@ -81,7 +86,8 @@ Singleton {
             applyError: ApplyService.error,
             configReady: Preferences.ready,
             configPath: Preferences.configPath,
-            saveError: Preferences.saveError
+            saveError: Preferences.saveError,
+            ui: uiSnapshot
         });
     }
 

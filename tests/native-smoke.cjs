@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { focusPreview, clickControl } = require('./native-input.cjs');
+const { focusPreview, clickControl, click, geometry } = require('./native-input.cjs');
 
 const root = path.resolve(__dirname, '..');
 const config = path.join(root, 'quickshell');
@@ -44,6 +44,12 @@ function passed(name) { console.log(`PASS ${name}`); }
     await until(s => s.selectedId === 15 && s.previewError && s.previewReadyId === -1, 'broken image error');
     key('RETURN');
     assert.equal(state().busy, false);
+    await until(s => !!s.ui.controls.previewDetails, 'preview details entry');
+    await clickControl('previewDetails');
+    await until(s => s.ui.detailsOpen && s.ui.focus === 'closeDetails', 'preview details');
+    assert.ok(state().ui.detailsText.includes(state().previewError));
+    key('ESCAPE');
+    await until(s => !s.ui.detailsOpen && s.ui.focus === 'previewDetails', 'preview detail focus restored');
     key('HOME');
     await until(s => s.previewReadyId === 0 && !s.previewError, 'recovery after missing image');
     assert.equal(wallpaper(), before);
@@ -55,6 +61,22 @@ function passed(name) { console.log(`PASS ${name}`); }
   assert.equal(layers().length, 1);
   assert.equal(layers()[0].y, 0);
   passed('one transparent surface with all 16 fixtures');
+
+  await delay(400);
+  const g = geometry();
+  const visible = state().visibleThumbs;
+  const candidate = visible.find(item => item.inViewport && item.x > 0 && item.id !== state().selectedId);
+  assert.ok(candidate, 'a visible thumbnail other than the current selection');
+  const preferences = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));
+  const thumbnailHeight = g.h < 600 ? 96 : preferences.thumbnailHeight ?? 144;
+  const scalePadding = Math.ceil(thumbnailHeight * ((preferences.centerScale ?? 1.22) - 1) / 2);
+  await click(g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16) + candidate.x + candidate.width / 2,
+    g.y + g.h - scalePadding - 12 - thumbnailHeight / 2);
+  await until(s => s.selectedId === candidate.id && s.previewReadyId === candidate.id, 'clicked thumbnail preview');
+  const clicked = state().visibleThumbs.find(item => item.id === candidate.id && Math.abs(item.x - candidate.x) < 1);
+  assert.ok(clicked, 'clicking a thumbnail preserves its viewport position');
+  passed('thumbnail click changes selection without moving the strip');
+  await focusPreview();
 
   key('END');
   await until(s => s.previewReadyId === 15, 'portrait');

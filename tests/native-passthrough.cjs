@@ -57,6 +57,22 @@ let probeStarted = false;
   await click(outside.x, outside.y);
   assert.equal(probeState().clicks, before.clicks + 2, 'settings do not block the desktop');
   await clickControl('settings');
+  await delay(300);
+  const frame = state().ui.preview;
+  assert.ok(frame && frame.radius > 0, 'rounded preview is visible');
+  const corner = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sy]) => ({
+    x: sx > 0 ? frame.x + 2 : frame.x + frame.width - 2,
+    y: sy > 0 ? frame.y + 2 : frame.y + frame.height - 2,
+    insideX: sx > 0 ? frame.x + frame.radius : frame.x + frame.width - frame.radius,
+    insideY: sy > 0 ? frame.y + frame.radius : frame.y + frame.height - frame.radius,
+  })).find(p => p.x > probe.at[0] + 4 && p.x < probe.at[0] + probe.size[0] - 4
+    && p.y > probe.at[1] + 4 && p.y < probe.at[1] + probe.size[1] - 4);
+  assert.ok(corner, 'the probe covers a rounded preview corner');
+  const cornerClicks = probeState().clicks;
+  await click(corner.x, corner.y);
+  assert.equal(probeState().clicks, cornerClicks + 1, 'transparent rounded corner passes clicks');
+  await click(corner.insideX, corner.insideY);
+  assert.equal(probeState().clicks, cornerClicks + 1, 'image inside the rounded corner captures clicks');
   console.log('PASS transparent pointer regions, keyboard focus, and nonmodal settings');
 })().catch(error => {
   console.error(error);

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.services
@@ -10,8 +11,42 @@ FocusScope {
     signal closeRequested
     implicitWidth: 294
     implicitHeight: 690
-    onVisibleChanged: if (visible)
-        closeButton.forceActiveFocus()
+    onVisibleChanged: {
+        if (visible) {
+            scroll.contentY = 0;
+            closeButton.forceActiveFocus();
+        }
+    }
+    function revealTarget(item) {
+        if (!item) return null;
+        const target = item.focusRevealItem ?? item;
+        for (let parent = target; parent; parent = parent.parent) {
+            if (parent === content) return target;
+        }
+        return null;
+    }
+    function ensureFocusedVisible() {
+        if (!visible) return;
+        const target = revealTarget(root.Window.window?.activeFocusItem);
+        if (!target) return;
+        const position = target.mapToItem(content, 0, 0);
+        const top = position.y - 8;
+        const bottom = position.y + target.height + 8;
+        let next = scroll.contentY;
+        if (top < next) next = top;
+        else if (bottom > next + scroll.height) next = bottom - scroll.height;
+        scroll.contentY = Math.max(0, Math.min(Math.max(0, scroll.contentHeight - scroll.height), next));
+    }
+    function scrollSnapshot() {
+        const target = revealTarget(root.Window.window?.activeFocusItem);
+        const y = target ? target.mapToItem(content, 0, 0).y : 0;
+        return {contentY: scroll.contentY, viewportHeight: scroll.height, contentHeight: scroll.contentHeight,
+            focusVisible: !target || (y >= scroll.contentY - 1 && y + target.height <= scroll.contentY + scroll.height + 1)};
+    }
+    Connections {
+        target: root.Window.window
+        function onActiveFocusItemChanged() { Qt.callLater(root.ensureFocusedVisible); }
+    }
     Rectangle {
         x: 0
         y: 4
@@ -27,47 +62,66 @@ FocusScope {
         border.width: 1
         border.color: Theme.highlight
     }
-    Flickable {
-        anchors.fill: parent
+    RowLayout {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.margins: 20
+        height: 36
+        Rectangle {
+            implicitWidth: 28
+            implicitHeight: 28
+            radius: 10
+            color: Theme.rose
+            Icon {
+                anchors.centerIn: parent
+                name: "SlidersHorizontal"
+                implicitWidth: 16
+                implicitHeight: 16
+            }
+        }
+        Text {
+            text: "外观"
+            font.weight: Font.DemiBold
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: 14
+            Layout.fillWidth: true
+        }
+        IconButton {
+            id: closeButton
+            objectName: "closeButton"
+            KeyNavigation.tab: animations
+            KeyNavigation.backtab: reset
+            iconName: "X"
+            text: "关闭设置"
+            onClicked: root.closeRequested()
+        }
+    }
+    Flickable {
+        id: scroll
+        anchors.top: header.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: 18
+        anchors.bottomMargin: 20
+        anchors.leftMargin: 20
+        anchors.rightMargin: 12
+        flickableDirection: Flickable.VerticalFlick
+        ScrollBar.vertical: ScrollBar {
+            activeFocusOnTab: false
+            policy: scroll.contentHeight > scroll.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
+        onHeightChanged: Qt.callLater(root.ensureFocusedVisible)
         clip: true
         contentHeight: content.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         ColumnLayout {
             id: content
-            width: parent.width
+            width: scroll.width - 12
             spacing: 18
-            RowLayout {
-                Layout.fillWidth: true
-                Rectangle {
-                    implicitWidth: 28
-                    implicitHeight: 28
-                    radius: 10
-                    color: Theme.rose
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "SlidersHorizontal"
-                        implicitWidth: 16
-                        implicitHeight: 16
-                    }
-                }
-                Text {
-                    text: "外观"
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 14
-                    Layout.fillWidth: true
-                }
-                IconButton {
-                    id: closeButton
-                    KeyNavigation.tab: animations
-                    KeyNavigation.backtab: reset
-                    iconName: "X"
-                    text: "关闭设置"
-                    onClicked: root.closeRequested()
-                }
-            }
             RowLayout {
                 Layout.fillWidth: true
                 Text {
@@ -79,6 +133,8 @@ FocusScope {
                 }
                 Switch {
                     id: animations
+                    readonly property Item focusRevealItem: parent
+                    objectName: "animations"
                     KeyNavigation.tab: sizeSlider.focusControl
                     KeyNavigation.backtab: closeButton
                     checked: Preferences.animations
@@ -113,6 +169,7 @@ FocusScope {
             }
             SettingSlider {
                 id: sizeSlider
+                objectName: "sizeSlider"
                 nextFocus: spacingSlider.focusControl
                 previousFocus: animations
                 label: "缩略图大小"
@@ -125,6 +182,7 @@ FocusScope {
             }
             SettingSlider {
                 id: spacingSlider
+                objectName: "spacingSlider"
                 nextFocus: visibleSlider.focusControl
                 previousFocus: sizeSlider.focusControl
                 label: "缩略图间距"
@@ -138,6 +196,7 @@ FocusScope {
             }
             SettingSlider {
                 id: visibleSlider
+                objectName: "visibleSlider"
                 nextFocus: scaleSlider.focusControl
                 previousFocus: spacingSlider.focusControl
                 label: "一次可见数量"
@@ -150,6 +209,7 @@ FocusScope {
             }
             SettingSlider {
                 id: scaleSlider
+                objectName: "scaleSlider"
                 nextFocus: inertiaSlider.focusControl
                 previousFocus: visibleSlider.focusControl
                 label: "中心图片放大"
@@ -164,6 +224,7 @@ FocusScope {
             }
             SettingSlider {
                 id: inertiaSlider
+                objectName: "inertiaSlider"
                 nextFocus: snapSlider.focusControl
                 previousFocus: scaleSlider.focusControl
                 label: "拖动惯性"
@@ -177,6 +238,7 @@ FocusScope {
             }
             SettingSlider {
                 id: snapSlider
+                objectName: "snapSlider"
                 nextFocus: sensitivitySlider.focusControl
                 previousFocus: inertiaSlider.focusControl
                 label: "吸附强度"
@@ -190,6 +252,7 @@ FocusScope {
             }
             SettingSlider {
                 id: sensitivitySlider
+                objectName: "sensitivitySlider"
                 nextFocus: durationSlider.focusControl
                 previousFocus: snapSlider.focusControl
                 label: "鼠标拖动灵敏度"
@@ -204,6 +267,7 @@ FocusScope {
             }
             SettingSlider {
                 id: durationSlider
+                objectName: "durationSlider"
                 nextFocus: infiniteSwitch
                 previousFocus: sensitivitySlider.focusControl
                 label: "动画时长"
@@ -226,6 +290,8 @@ FocusScope {
                 }
                 Switch {
                     id: infiniteSwitch
+                    readonly property Item focusRevealItem: parent
+                    objectName: "infiniteSwitch"
                     KeyNavigation.tab: borderSwitch
                     KeyNavigation.backtab: durationSlider.focusControl
                     checked: Preferences.infiniteLoop
@@ -256,6 +322,8 @@ FocusScope {
                 }
                 Switch {
                     id: borderSwitch
+                    readonly property Item focusRevealItem: parent
+                    objectName: "borderSwitch"
                     KeyNavigation.tab: radiusSlider.focusControl
                     KeyNavigation.backtab: infiniteSwitch
                     checked: Preferences.previewBorder
@@ -277,7 +345,8 @@ FocusScope {
             }
             SettingSlider {
                 id: radiusSlider
-                nextFocus: borderWidthSlider.focusControl
+                objectName: "radiusSlider"
+                nextFocus: Preferences.previewBorder ? borderWidthSlider.focusControl : swatches.itemAt(0)
                 previousFocus: borderSwitch
                 label: "主图圆角"
                 suffix: " px"
@@ -290,6 +359,9 @@ FocusScope {
             }
             SettingSlider {
                 id: borderWidthSlider
+                enabled: Preferences.previewBorder
+                opacity: enabled ? 1 : 0.4
+                objectName: "borderWidthSlider"
                 nextFocus: swatches.itemAt(0)
                 previousFocus: radiusSlider.focusControl
                 label: "边框宽度"
@@ -331,10 +403,11 @@ FocusScope {
                     ]
                     AbstractButton {
                         id: swatch
+                        objectName: modelData.name + "Swatch"
                         required property var modelData
                         required property int index
                         KeyNavigation.tab: index < 2 ? swatches.itemAt(index + 1) : reset
-                        KeyNavigation.backtab: index > 0 ? swatches.itemAt(index - 1) : borderWidthSlider.focusControl
+                        KeyNavigation.backtab: index > 0 ? swatches.itemAt(index - 1) : Preferences.previewBorder ? borderWidthSlider.focusControl : radiusSlider.focusControl
                         implicitWidth: 28
                         implicitHeight: 28
                         Accessible.name: modelData.label
@@ -372,6 +445,7 @@ FocusScope {
             }
             AbstractButton {
                 id: reset
+                objectName: "reset"
                 KeyNavigation.tab: closeButton
                 KeyNavigation.backtab: swatches.itemAt(2)
                 Layout.fillWidth: true

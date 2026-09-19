@@ -1,96 +1,89 @@
 # Hypr Wallpaper 项目状态
 
-更新时间：2026-09-15（Asia/Shanghai）
+更新时间：2026-09-19（Asia/Singapore）
 
-## 总体结论
+## 当前能力
 
-项目已从 HTML 交互原型推进到独立的 Quickshell 原生壁纸选择器，具备浏览、搜索、收藏、预览、外观设置和配置持久化等主要 UI 功能。当前仍处于 **UI 实现阶段**：原生端的“应用”通过 850 毫秒定时器模拟异步完成，没有真正更换桌面壁纸，也没有调用 Matugen。
+项目是运行在 Hyprland + Quickshell 上的原生壁纸选择器，已经接入真实图库和 Matugen。默认递归扫描 `/data/Wallpapers`，支持 JPG、JPEG、PNG、WebP、GIF；生成按图片指纹持久化的缩略图和预览。应用操作捕获原图路径，通过 `matugen image` 更新壁纸和应用主题。
 
-这一判断基于当前 README、代码及本次静态检查；不代表已完成全部运行时验收。
+界面支持搜索、收藏、前后导航、随机选择、缩略图波浪、拖动吸附、循环滚动和外观设置。点击缩略图只更换预览，保持列表位置。透明区域允许输入穿透，键盘焦点跟随点击。关闭时卸载窗口和图片对象，保留 IPC 进程；应用任务独立于窗口存活。
 
-## 已实现内容
+预览边框、宽度和圆角实时生效，透明圆角允许点击穿透。设置标题固定，正文显示滚动条，Tab/Shift+Tab 自动将焦点控件滚入可见区域。刷新按钮可通过 Tab 到达，F5 可直接刷新。问题详情面板提供完整诊断、键盘滚动、文本选择和复制；图库及预览错误可刷新重试，保存错误可手动重试保存。文件读取失败时展示原因并暂停本次进程会话的保存，防止默认值覆盖未读出的配置。Esc 依次关闭详情、设置和选图器，并恢复入口焦点。
 
-### Quickshell 原生选择器
+偏好使用版本 2 配置，以原子写入方式保存到 `~/.config/hypr-wallpaper/ui.json`，支持 XDG 和项目环境变量覆盖。旧数字 ID 收藏及选中项仍能迁移，过时的 `dim` 字段被忽略。成功应用后，如果用户仍停留在同一选择和窗口会话，窗口会自动关闭；应用失败保持可见。
 
-- 通过 `./launch.sh` 启动或切换窗口，支持 `start`、`open`、`close`、`toggle`、`status`；通过 `wallpaper` IPC 接口控制窗口。
-- 无边框、保持原图比例的异步预览，以及底部横向缩略图列表；透明空白区域按设计允许鼠标输入穿透。
-- 搜索、收藏筛选、随机选择、前后导航、图片信息、设置面板与完成提示。
-- 键盘操作包括 Esc、Ctrl+F 和方向键，并区分搜索、设置与预览状态。
-- 外观设置包括动画开关、缩略图高度、动画时长及 mint／ice／rose 强调色。
-- 收藏、最后选择及外观设置保存到 `~/.config/hypr-wallpaper/ui.json`；支持 `XDG_CONFIG_HOME` 和 `HYPR_WALLPAPER_CONFIG` 覆盖路径，采用原子写入。
-- 配置恢复具备类型校验和数值范围限制；旧配置的 `dim` 字段被忽略。
-- 关闭窗口时卸载窗口与图片对象，保留进程和 IPC；模拟应用服务独立于窗口存活，并拒绝重复并发请求。
+## 状态归属与模块边界
 
-### HTML 原型与素材
-
-- `index.html` 可直接在浏览器打开，无需构建或服务器。
-- 原型包含预览、搜索、收藏、随机选择及外观设置，使用浏览器本地存储保存状态；应用操作只改变页面内背景。
-- 本地包含 16 张 WebP 壁纸、16 张缩略图及 Lucide 图标资源，使用时无需联网。
-- 素材源自 `/data/Wallpapers` 的缩放副本；提供 Python 图片准备脚本和 Node.js 原生端数据／图标生成脚本。
-
-## 代码结构与状态归属
-
-| 路径 | 职责 |
+| 模块 | 职责 |
 | --- | --- |
-| `quickshell/shell.qml` | 原生入口、IPC、按需加载窗口；当前窗口绑定首个屏幕 |
-| `quickshell/services/Picker.qml` | 显隐、窗口生命周期和状态输出 |
-| `quickshell/services/Gallery.qml` | 图片列表、筛选和选择 |
-| `quickshell/services/Preferences.qml` | 外观、收藏、选择记录及配置读写 |
-| `quickshell/services/ApplyService.qml` | 单次异步应用模拟 |
-| `quickshell/ui/` | 预览、缩略图、窗口和设置面板 |
-| `quickshell/components/` | 按钮、图标和滑块等复用组件 |
-| `quickshell/data/`、`assets/` | 图片元数据、图标与本地图片 |
-| `index.html`、`app.js`、`style.css`、`wallpapers.js` | HTML 原型及数据 |
-| `scripts/` | QML 检查与原生素材生成 |
-| `tests/` | 原生交互测试、输入辅助工具与探针窗口 |
+| Picker | 显隐、窗口生命周期、应用完成提示、IPC 状态 |
+| Gallery | 图库扫描结果、搜索和收藏筛选、选中图片、路径与 ID 对应 |
+| Backend / RequestState | 图片后端进程适配、请求生命周期、超时和故障恢复 |
+| ImageRenderService / RenderQueue | 渲染需求、优先级、并发限制、代次隔离和结果缓存 |
+| ApplyService | 捕获应用目标、运行独立应用进程、反馈结果 |
+| Preferences / Theme | 配置持久化、兼容迁移与视觉参数 |
+| FilmStrip | 工具栏与轮播组合，连接服务及状态快照 |
+| GalleryToolbar | 搜索、筛选、详情、导航和操作按钮 |
+| ThumbnailCarousel | 视觉索引、滚动、吸附、波浪、视口需求与可见状态 |
+| ThumbnailCard | 缩略图、占位和选中/收藏标记，通过属性和信号交互 |
+| PreviewPane | 异步预览槽、圆角裁剪、边框、交叉淡入淡出及可见输入区域 |
+| SettingsPanel / ErrorDetailsPanel | 滚动、焦点管理、设置控件及完整错误展示 |
+| Python Library | 扫描、图片校验和持久预览 |
+| Python process_runner | 子进程组、日志尾部、超时和中断清理 |
 
-## 验证状态
+JavaScript 请求状态机和队列逻辑不依赖 Qt，可用 Node 内置测试运行真实生产逻辑。QML 服务负责进程、时钟和响应式属性，不再重复实现队列规则。
 
-### 本次实际执行并通过
+## 故障与恢复
 
-- `bash scripts/check-qml.sh`：QML 静态检查通过。脚本依赖已生成的 Quickshell 类型元数据，并禁用已知的 `uncreatable-type` 静态告警；窗口创建仍需运行时验证。
-- `bash -n launch.sh scripts/check-qml.sh`：Shell 语法检查通过。
-- 对 `app.js`、`wallpapers.js`、素材生成脚本，以及 `native-smoke.cjs`、`native-passthrough.cjs`、`native-input.cjs` 执行 `node --check`：语法检查通过。
+- 图片后端启动期限为 10 秒；发出的扫描、渲染请求分别限时 120 秒和 30 秒。
+- 后端退出、请求超时或协议损坏会结束当前会话，释放待处理请求及渲染槽位，显示错误并暂停派发。先发送 SIGTERM，两秒后仍存活则发送 SIGKILL。
+- 用户点击刷新、重试或关闭后重新打开时恢复；滚动和切换图片不会自动重启失败进程。新进程须等旧进程退出后才能启动。
+- 会话标识与不复用的请求 ID 隔离旧响应；渲染代次隔离刷新前的结果。每个回调只完成一次。
+- 渲染并发最多 2 个，排队缩略图最多 64 个；最新预览优先，缩略图需求由当前视口替换。
+- 选择坏图或清空选择会移除等待中的预览需求；已发出的任务正常完成、释放槽位，不会重新生成旧需求。
+- 单张坏图只产生图片错误。扫描/渲染后端故障不会中断独立 Matugen 任务。
+- Matugen 使用用户级锁，限时两分钟，保留 8192 字节诊断尾部及 `last-apply.json`。超时、中断和内部异常都回收应终止的进程组。
 
-### 已有测试，但本次未运行
-
-- `tests/native-smoke.cjs`：包含搜索、收藏、快速切换、并发应用、设置、持久化、窗口卸载及 awww 状态不变等断言；另提供 `--missing-image` 模式。
-- `tests/native-passthrough.cjs`：包含透明区域点击穿透、底层窗口键盘输入、预览区域焦点恢复等断言。
-- 原生交互测试需要 Hyprland 会话、隔离配置的 Quickshell 实例及 Wayland 输入辅助依赖，会短暂操作桌面焦点。本次仅总结状态，未启动这些交互测试，也未做新的截图或视觉验收。
-
-测试脚本存在不等于本次测试通过；本次没有验证 Python 素材重新生成流程。
-
-## 当前边界与后续建议
-
-以下是依据实现现状提出的后续工作建议，并非已经确定的开发计划：
-
-1. **接入真实壁纸应用流程**：确定壁纸后端，处理成功、失败、超时和状态同步；按需要加入 Matugen 配色生成。
-2. **扩展图片库**：当前使用固定的 16 张样例数据，配置中的有效 ID 范围也写死为 0–15。支持动态目录扫描或更多图片时，需要一起调整配置校验和测试。
-3. **明确多显示器行为**：当前选择器只加载在 `Quickshell.screens[0]`，尚未提供目标显示器选择流程。
-4. **补充运行时验收记录**：按 README 的隔离实例流程执行烟雾、穿透及缺图恢复测试，并记录环境版本与结果。
-5. **完善日常使用入口**：README 提供可选的 Hyprland Lua 快捷键示例；项目不自动修改 Hyprland 或 star-panel 配置。
-
-## 启动与维护
-
-原生实现的文档目标环境为 Hyprland + Quickshell 0.3.1；运行原生 UI 无需 Node.js 或 Python。
+## 验证方式
 
 ```sh
-./launch.sh          # 启动并切换窗口
-./launch.sh open
-./launch.sh close
-./launch.sh status
+UV_CACHE_DIR=.uv-cache uv run --locked python -m unittest discover -s tests -p '*_test.py' -v
+node --test tests/*_test.cjs
 bash scripts/check-qml.sh
+node tests/run-native.cjs
+node tests/run-native.cjs --broken-image
+node tests/run-native.cjs --backend-failure
+node tests/run-native.cjs --ui
+node tests/run-native.cjs --ui-read-error
 ```
 
-更新素材时：
+QML 检查需要 Quickshell 生成的类型元数据，可通过脚本的第一个参数指定路径；缺失时返回非零并明确报告检查未运行。脚本仅全局抑制动态 PanelWindow 的静态创建告警，两个进程退出处理器局部注明当前类型元数据缺少 `QProcess::ExitStatus`；相关行为由原生测试覆盖。
 
-```sh
-uv run prepare_assets.py
-node scripts/prepare-quickshell-assets.cjs
-```
+原生测试顺序运行，使用临时图库、配置、缓存和假 Matugen，不修改真实壁纸。运行器发现已有选择器实例时会拒绝运行，不会自动终止该实例。交互测试会暂时使用鼠标和键盘；故障测试的实际 30 秒超时等待在窗口关闭后进行。
 
-详细测试步骤、依赖和环境变量参见 [README.md](README.md)。
+本轮实际执行结果：
 
-## 版本信息限制
+| 检查 | 结果 |
+| --- | --- |
+| Python 后端及进程监管测试 | 11 项通过 |
+| JavaScript 请求状态与渲染队列测试 | 24 项通过，包含坏图和空选择清理旧预览的回归 |
+| QML 静态检查 | 通过，无输出 |
+| Shell 语法检查 | 通过 |
+| 原生烟雾、缩略图点击位置及透明输入穿透 | 通过，真实壁纸未变 |
+| 原生坏图及恢复 | 通过 |
+| 原生扫描/渲染退出、损坏响应、30 秒超时与手动恢复 | 通过 |
+| 预览边框/圆角、持久化、设置焦点可见性及 F5 | 通过 |
+| 完整错误详情、键盘滚动、复制、焦点恢复及手动重试 | 通过 |
+| 设置读写错误、相同内容重试、文件缺失后的重建 | 通过 |
+| 透明圆角点击穿透与圆角内图片点击捕获 | 通过 |
 
-当前环境中存在 `.git` 目录，但执行 `git status --short` 返回 `not a git repository`。因此无法确认分支、提交历史、未提交变更或远程同步状态；本文只描述当前可见文件，不推断版本控制状态。
+原生界面验收限定于本机 Hyprland、Quickshell 0.3.1、2560×1600 单屏及 133.33% 缩放（1920×1200 逻辑尺寸）。界面测试截图保存在运行器打印的临时目录中。
+
+正常运行日志无 QML 运行错误；读写故障夹具产生的文件错误日志符合预期。设置保存重试先重新读取 FileView 的缓存基线，再在读取回调结束后写入，避免相同内容被跳过及重入导致保存通知丢失。
+
+## 保留的范围
+
+- 窗口仍显示在第一个屏幕，通过 Variants 管理屏幕生命周期；本轮没有增加目标显示器选择。
+- HTML 原型继续保留，应用按钮仅更改网页背景。
+- CLI、现有 IPC 字段、JSON 协议和配置版本兼容；状态输出增加后端状态、错误、待处理请求数、可见缩略图的位置诊断和只含普通数据的 `ui` 快照。
+- 本轮不增加缓存清理、图库分页或新主题，不修改用户的 Hyprland、Matugen 或其他 Quickshell 配置。

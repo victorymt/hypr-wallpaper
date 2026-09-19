@@ -1,0 +1,295 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import qs.services
+import qs.components
+
+Item {
+    id: root
+    property bool settingsOpen: false
+    property string message: ""
+    property bool hasErrors: false
+    readonly property bool searchHasFocus: search.activeFocus
+    readonly property bool compact: width < 650
+    readonly property bool stacked: width < 1200
+    readonly property real contentPadding: compact ? 12 : 16
+    implicitHeight: stacked ? 112 : 64
+    signal settingsRequested
+    signal detailsRequested(Item origin)
+    function focusSearch() { search.forceActiveFocus(); }
+    function focusSettings() { settingsButton.forceActiveFocus(); }
+    function focusDetails() { detailsButton.forceActiveFocus(); }
+    RowLayout {
+        id: toolbar
+        x: root.contentPadding
+        width: root.stacked ? parent.width - x * 2 : Math.min(610, parent.width * 0.42)
+        height: root.stacked ? 52 : 64
+        spacing: root.compact ? 8 : 14
+        Rectangle {
+            visible: !root.compact
+            implicitWidth: 36
+            implicitHeight: 36
+            radius: Theme.buttonRadius
+            color: Theme.butter
+            rotation: -6
+            Icon {
+                anchors.centerIn: parent
+                name: "Images"
+                color: Theme.text
+                rotation: 6
+                implicitWidth: 20
+                implicitHeight: 20
+            }
+        }
+        AbstractButton {
+            id: all
+            text: "全部图片"
+            implicitWidth: root.compact ? 72 : 100
+            implicitHeight: 36
+            Layout.fillWidth: false
+            Layout.maximumWidth: implicitWidth
+            Accessible.name: text
+            activeFocusOnTab: true
+            hoverEnabled: true
+            onClicked: Gallery.favoritesOnly = false
+            contentItem: Item {
+                Row {
+                    spacing: 8
+                    anchors.centerIn: parent
+                    Text {
+                        text: all.text
+                        color: Gallery.favoritesOnly ? Theme.muted : Theme.text
+                        font.family: Theme.fontFamily
+                        font.weight: Font.DemiBold
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        visible: !root.compact
+                        text: Gallery.images.length
+                        color: Theme.muted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+            background: Rectangle {
+                color: !Gallery.favoritesOnly ? Theme.accent : all.hovered ? Theme.surfaceHover : "transparent"
+                radius: Theme.buttonRadius
+                border.width: all.visualFocus ? 2 : 0
+                border.color: Theme.accentInk
+            }
+        }
+        IconButton {
+            text: "只看收藏"
+            iconName: "Heart"
+            highlighted: Gallery.favoritesOnly
+            onClicked: Gallery.favoritesOnly = !Gallery.favoritesOnly
+        }
+        Rectangle {
+            visible: !root.compact
+            implicitWidth: 1
+            implicitHeight: 16
+            color: Theme.border
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.minimumWidth: root.compact ? 72 : 120
+            implicitHeight: 36
+            radius: Theme.buttonRadius
+            color: Theme.surface
+            border.width: 1
+            border.color: search.activeFocus ? Theme.accentInk : Theme.border
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 6
+                spacing: 8
+                Icon {
+                name: "Search"
+                implicitWidth: 15
+                implicitHeight: 15
+                color: search.activeFocus ? Theme.accentInk : Theme.muted
+            }
+            TextField {
+                id: search
+                Layout.fillWidth: true
+                Layout.minimumWidth: 48
+                implicitHeight: 36
+                padding: 0
+                font.pixelSize: 12
+                font.family: Theme.fontFamily
+                color: Theme.text
+                placeholderText: "搜索图片"
+                placeholderTextColor: Theme.muted
+                selectionColor: Theme.accent
+                selectedTextColor: Theme.text
+                background: Item {}
+                text: Gallery.query
+                onTextEdited: Gallery.query = text
+                Accessible.name: "搜索图片"
+                Keys.onReturnPressed: event => {
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: event => {
+                    event.accepted = true;
+                }
+            }
+            IconButton {
+                implicitWidth: 28
+                implicitHeight: 28
+                visible: Gallery.query.length > 0
+                text: "清除搜索"
+                iconName: "X"
+                onClicked: {
+                    Gallery.query = "";
+                    search.forceActiveFocus();
+                }
+            }
+            }
+        }
+        Rectangle {
+            implicitWidth: 62
+            implicitHeight: 28
+            radius: 14
+            color: Theme.surfaceHover
+            Text {
+                anchors.centerIn: parent
+                text: String(Gallery.currentIndex + 1).padStart(2, "0") + " / " + String(Gallery.filtered.length).padStart(2, "0")
+                color: Theme.muted
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+            }
+        }
+        Rectangle {
+            visible: !root.compact
+            implicitWidth: 1
+            implicitHeight: 16
+            color: Theme.border
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+        }
+        IconButton {
+            objectName: "refresh"
+            text: "刷新图片库"
+            iconName: "RotateCcw"
+            enabled: !Gallery.loading
+            onClicked: Gallery.refresh()
+        }
+        IconButton {
+            text: "随机选择"
+            iconName: "Shuffle"
+            enabled: Gallery.filtered.length > 1
+            onClicked: Gallery.random()
+        }
+    }
+    RowLayout {
+        x: root.stacked ? toolbar.x : toolbar.x + toolbar.width + 32
+        y: root.stacked ? 52 : 0
+        width: parent.width - x - toolbar.x
+        height: root.stacked ? 60 : 64
+        spacing: root.compact ? 4 : 10
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 5
+            Control {
+                id: filename
+                objectName: "filename"
+                Layout.fillWidth: true
+                implicitHeight: 18
+                activeFocusOnTab: true
+                hoverEnabled: true
+                Accessible.name: Gallery.selected?.name ?? "没有找到图片"
+                Accessible.role: Accessible.StaticText
+                TapHandler { onTapped: filename.forceActiveFocus() }
+                contentItem: Text {
+                    id: filenameText
+                    text: filename.Accessible.name
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+                background: Rectangle {
+                    color: "transparent"
+                    radius: 3
+                    border.width: filename.visualFocus ? 1 : 0
+                    border.color: Theme.accentInk
+                }
+                ToolTip {
+                    visible: filenameText.truncated && (filename.hovered || filename.activeFocus)
+                    delay: filename.activeFocus ? 0 : 500
+                    text: filename.Accessible.name
+                    width: Math.min(640, implicitWidth)
+                    contentItem: Text {
+                        text: filename.Accessible.name
+                        wrapMode: Text.WrapAnywhere
+                        color: Theme.text
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                    }
+                    background: Rectangle { color: Theme.surface; radius: Theme.buttonRadius; border.width: 1; border.color: Theme.border }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.message || (Gallery.selected ? Gallery.selected.width + " × " + Gallery.selected.height + " · " + Gallery.selected.name.split(".").pop().toUpperCase() : "")
+                color: root.hasErrors ? Theme.error : root.message ? Theme.accentInk : Theme.muted
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                elide: Text.ElideRight
+            }
+        }
+        IconButton {
+            id: detailsButton
+            objectName: "errorDetails"
+            visible: root.hasErrors
+            text: "问题详情"
+            iconName: "CircleAlert"
+            iconColor: Theme.error
+            onClicked: root.detailsRequested(detailsButton)
+        }
+        IconButton {
+            text: "上一张"
+            iconName: "ChevronLeft"
+            enabled: Gallery.currentIndex > 0
+            onClicked: Gallery.move(-1)
+        }
+        IconButton {
+            text: "下一张"
+            iconName: "ChevronRight"
+            enabled: Gallery.currentIndex < Gallery.filtered.length - 1
+            onClicked: Gallery.move(1)
+        }
+        IconButton {
+            text: Gallery.favorite(Gallery.selected) ? "取消收藏" : "收藏图片"
+            iconName: "Heart"
+            enabled: !Gallery.empty
+            highlighted: Gallery.favorite(Gallery.selected)
+            onClicked: Preferences.toggleFavorite(Gallery.selected.path)
+        }
+        ActionButton {
+            implicitWidth: root.compact ? 100 : 130
+            text: ApplyService.busy ? "正在应用" : "应用壁纸"
+            busy: ApplyService.busy
+            enabled: Picker.canApply
+            onClicked: Picker.requestApply()
+        }
+        IconButton {
+            id: settingsButton
+            objectName: "settings"
+            text: "外观设置"
+            iconName: "SlidersHorizontal"
+            highlighted: root.settingsOpen
+            onClicked: root.settingsRequested()
+        }
+        IconButton {
+            text: "关闭"
+            iconName: "X"
+            onClicked: Picker.close()
+        }
+    }
+}
