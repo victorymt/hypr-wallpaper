@@ -26,6 +26,12 @@ AbstractButton {
     z: scaleValue + waveWeight
     hoverEnabled: true
     activeFocusOnTab: false
+    Behavior on scaleValue {
+        NumberAnimation {
+            duration: thumb.animations ? Math.min(160, thumb.motionDuration) : 0
+            easing.type: Easing.OutCubic
+        }
+    }
     Accessible.name: item.name
     Accessible.role: Accessible.ListItem
     Accessible.selected: selected

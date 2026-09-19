@@ -47,7 +47,7 @@ function geometry() {
   const preferences = fs.existsSync(preferencesPath) ? JSON.parse(fs.readFileSync(preferencesPath, 'utf8')) : {};
   const h = g.h < 600 ? 96 : preferences.thumbnailHeight ?? 144;
   const scalePadding = Math.ceil(h * ((preferences.centerScale ?? 1.22) - 1) / 2);
-  const waveSpace = Math.min(40, h * 0.26) + 2 * scalePadding + 20;
+  const waveSpace = Math.min(28, h * 0.18) + 2 * scalePadding + 20;
   return { ...g, stripY: g.h - h - waveSpace - (g.w < 1200 ? 112 : 64),
     controlsY: g.h - h - waveSpace - (g.w < 1200 ? 30 : 32),
     margin: g.w < 650 ? 16 : 28, gap: g.w < 650 ? 4 : 10,

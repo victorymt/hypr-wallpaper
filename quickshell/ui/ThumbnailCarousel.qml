@@ -20,16 +20,21 @@ Item {
     property bool modelResetPending: false
     property bool snapSelectionPending: false
     readonly property real thumbnailWidth: Math.max(80, Math.min(thumbnailHeight * 1.6, (Math.max(1, list.width) - thumbnailSpacing * Math.max(0, Preferences.visibleCount - 1)) / Math.max(1, Preferences.visibleCount)))
-    readonly property real waveAmplitude: Math.min(40, thumbnailHeight * 0.26)
+    readonly property real waveAmplitude: Math.min(28, thumbnailHeight * 0.18)
     readonly property real scalePadding: Math.ceil(thumbnailHeight * (Preferences.centerScale - 1) / 2)
     readonly property real waveHeadroom: waveAmplitude + scalePadding + 8
-    readonly property real waveRadius: (thumbnailWidth + thumbnailSpacing) * 2.5
+    readonly property real waveRadius: (thumbnailWidth + thumbnailSpacing) * 2.4
     readonly property real thumbnailStep: thumbnailWidth + thumbnailSpacing
     readonly property real centerInset: Math.max(0, (list.width - thumbnailWidth) / 2)
     // ListView contentX and delegate positions are expressed in content
     // coordinates. The origin can move when delegates are recycled, so every
     // index/position conversion must use the same origin.
     readonly property real listOriginX: list.originX || 0
+    readonly property real viewportCenterX: list.contentX + list.width / 2
+    readonly property bool waveActive: waveHover.hovered && waveHover.enabled
+    readonly property real waveFocusX: waveActive
+        ? list.contentX + waveHover.point.position.x
+        : viewportCenterX
     implicitHeight: thumbnailHeight + waveHeadroom + scalePadding + 12
     signal selectionRequested(int imageId)
     signal applyRequested
@@ -149,6 +154,15 @@ Item {
             return -1;
         const nearest = Math.round((position + root.centerInset - root.listOriginX) / root.thumbnailStep);
         return Math.max(0, Math.min(carouselModel.length - 1, nearest));
+    }
+
+    function focusWeight(distance) {
+        const normalized = Math.min(1, distance / Math.max(1, root.waveRadius));
+        if (normalized >= 1)
+            return 0;
+        const edge = 1 - normalized;
+        // Compact smoothstep: zero slope at the focus and at the edge.
+        return edge * edge * (3 - 2 * edge);
     }
 
     function nearestVisualIndex(logicalIndex) {
@@ -362,12 +376,10 @@ Item {
             imageError: ImageRenderService.imageError(modelData, "thumb")
             animations: Preferences.animations
             motionDuration: Preferences.motionDuration
-            readonly property real distance: Math.abs((x + width / 2) - (list.contentX + list.width / 2))
-            readonly property real distanceRatio: Math.min(1, distance / Math.max(1, list.width / 2))
-            scaleValue: 1 + (Preferences.centerScale - 1) * (1 - distanceRatio)
-            readonly property real pointerDistance: Math.abs(x + width / 2 - list.contentX - waveHover.point.position.x)
-            waveWeight: waveHover.hovered && waveHover.enabled
-                ? (1 + Math.cos(Math.min(1, pointerDistance / root.waveRadius) * Math.PI)) / 2 : 0
+            readonly property real focusDistance: Math.abs((x + width / 2) - root.waveFocusX)
+            readonly property real focusWeight: root.focusWeight(focusDistance)
+            scaleValue: 1 + (Preferences.centerScale - 1) * focusWeight
+            waveWeight: root.waveActive ? focusWeight : 0
             waveOffset: -root.waveAmplitude * waveWeight
             onDecoded: Qt.callLater(root.requestVisibleThumbnails)
             onPressed: {
@@ -402,7 +414,7 @@ Item {
         HoverHandler {
             id: waveHover
             blocking: false
-            enabled: Preferences.animations && !root.settingsOpen && !list.dragging
+            enabled: Preferences.animations && !root.settingsOpen
         }
     }
     SpringAnimation {
