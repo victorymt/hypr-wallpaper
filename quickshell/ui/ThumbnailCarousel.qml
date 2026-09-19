@@ -21,10 +21,10 @@ Item {
     property bool snapSelectionPending: false
     property var hoverCandidate: null
     readonly property real thumbnailWidth: Math.max(80, Math.min(thumbnailHeight * 1.6, (Math.max(1, list.width) - thumbnailSpacing * Math.max(0, Preferences.visibleCount - 1)) / Math.max(1, Preferences.visibleCount)))
-    readonly property real waveAmplitude: Math.min(28, thumbnailHeight * 0.18)
+    readonly property real waveAmplitude: Math.min(42, thumbnailHeight * 0.28)
     readonly property real scalePadding: Math.ceil(thumbnailHeight * (Preferences.centerScale - 1) / 2)
-    readonly property real waveHeadroom: waveAmplitude + scalePadding + 8
-    readonly property real waveRadius: (thumbnailWidth + thumbnailSpacing) * 2.4
+    readonly property real waveHeadroom: waveAmplitude + scalePadding + 12
+    readonly property real waveRadius: (thumbnailWidth + thumbnailSpacing) * 3.1
     readonly property real thumbnailStep: thumbnailWidth + thumbnailSpacing
     readonly property real centerInset: Math.max(0, (list.width - thumbnailWidth) / 2)
     // ListView contentX and delegate positions are expressed in content
@@ -37,7 +37,14 @@ Item {
     readonly property real waveFocusX: waveActive
         ? list.contentX + waveHover.point.position.x - list.x
         : viewportCenterX
-    implicitHeight: thumbnailHeight + waveHeadroom + scalePadding + 12
+    readonly property real maxTilt: 8
+    readonly property int paginationIndex: images.length ? Math.max(0, images.findIndex(item => item.id === selectedId)) : -1
+    readonly property int paginationDotIndex: images.length <= 9 || paginationIndex < 0
+        ? paginationIndex
+        : Math.min(8, Math.floor(paginationIndex * 9 / images.length))
+    // Keep the FilmStrip's outer height stable while giving the new arc more
+    // headroom. The freed lower padding is used by the rail line and dots.
+    implicitHeight: thumbnailHeight + waveHeadroom + Math.max(0, scalePadding - 6)
     signal selectionRequested(int imageId)
     signal applyRequested
     signal thumbnailDemandChanged(var demands)
@@ -193,6 +200,28 @@ Item {
         const edge = 1 - normalized;
         // Compact smoothstep: zero slope at the focus and at the edge.
         return edge * edge * (3 - 2 * edge);
+    }
+
+    function paintRailArc(canvas) {
+        const context = canvas.getContext("2d");
+        context.reset();
+        const width = canvas.width;
+        const height = canvas.height;
+        const startY = height * 0.62;
+        const controlY = -height * 0.48;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(0, startY);
+        context.quadraticCurveTo(width / 2, controlY, width, startY);
+        context.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14);
+        context.lineWidth = 10;
+        context.stroke();
+        context.beginPath();
+        context.moveTo(0, startY);
+        context.quadraticCurveTo(width / 2, controlY, width, startY);
+        context.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.82);
+        context.lineWidth = 1.4;
+        context.stroke();
     }
 
     function nearestVisualIndex(logicalIndex) {
@@ -358,6 +387,33 @@ Item {
         }
     }
 
+    Rectangle {
+        id: railBackdrop
+        z: -2
+        anchors.fill: parent
+        radius: 24
+        color: Theme.thumbnailRailBackdrop
+        border.width: 1
+        border.color: Theme.thumbnailRailBackdropEdge
+        opacity: 0.94
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#d9071118" }
+            GradientStop { position: 0.56; color: "#ee06131b" }
+            GradientStop { position: 1.0; color: "#f00a1820" }
+        }
+    }
+    Canvas {
+        id: railArc
+        z: 0
+        anchors.left: list.left
+        anchors.right: list.right
+        anchors.bottom: paginationDots.top
+        height: 28
+        onPaint: root.paintRailArc(railArc)
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+    }
+
     ListView {
         id: list
         anchors {
@@ -408,7 +464,7 @@ Item {
             width: root.thumbnailWidth
             height: list.height
             topPadding: root.waveHeadroom
-            bottomPadding: root.scalePadding + 12
+            bottomPadding: Math.max(0, root.scalePadding - 6)
             artworkHeight: root.thumbnailHeight
             selected: root.selectedId === modelData.id
             favorite: root.favorites.includes(modelData.path)
@@ -418,9 +474,15 @@ Item {
             motionDuration: Preferences.motionDuration
             readonly property real focusDistance: Math.abs((x + width / 2) - root.waveFocusX)
             readonly property real focusWeight: root.focusWeight(focusDistance)
-            scaleValue: 1 + (Preferences.centerScale - 1) * focusWeight
-            waveWeight: root.waveActive ? focusWeight : 0
-            waveOffset: -root.waveAmplitude * waveWeight
+            readonly property real signedDistance: ((x + width / 2) - root.waveFocusX) / Math.max(1, root.waveRadius)
+            scaleValue: 0.86 + (Preferences.centerScale - 0.86) * focusWeight
+            waveWeight: focusWeight
+            waveOffset: -root.waveAmplitude * focusWeight
+            rotationAngle: Math.max(-root.maxTilt, Math.min(root.maxTilt, signedDistance * root.maxTilt))
+            visualOpacity: Math.max(selected ? 0.96 : 0, 0.44 + 0.56 * focusWeight)
+            visualBlur: Math.min(0.34, (1 - focusWeight) * 0.34)
+            edgeWeight: 1 - focusWeight
+            depthValue: 10 + focusWeight * 100 - focusDistance / 1000
             onHoveredChanged: hovered ? root.beginHoverPreview(modelData) : root.endHoverPreview(modelData)
             onDecoded: Qt.callLater(root.requestVisibleThumbnails)
             onPressed: {
@@ -489,5 +551,31 @@ Item {
         color: Theme.muted
         font.family: Theme.fontFamily
         font.pixelSize: 13
+    }
+    Row {
+        id: paginationDots
+        z: 3
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 5
+        spacing: 7
+        visible: root.images.length > 1
+        Repeater {
+            model: Math.min(9, root.images.length)
+            Rectangle {
+                required property int index
+                width: index === root.paginationDotIndex ? 8 : 5
+                height: width
+                radius: width / 2
+                color: index === root.paginationDotIndex ? Theme.thumbnailRailDotActive : Theme.thumbnailRailDot
+                opacity: index === root.paginationDotIndex ? 1 : 0.72
+                Behavior on width {
+                    NumberAnimation {
+                        duration: Preferences.animations ? 160 : 0
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+        }
     }
 }

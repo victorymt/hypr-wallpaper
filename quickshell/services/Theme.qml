@@ -26,6 +26,18 @@ Singleton {
     // Pastels are fills; these darker companions keep text and focus rings legible.
     readonly property color accentInk: Preferences.accentName === "ice" ? "#366c87" : Preferences.accentName === "rose" ? "#93513e" : "#396e59"
 
+    // The thumbnail rail sits over the wallpaper and needs a deeper, cooler
+    // set of surfaces than the rest of the light clay UI.
+    readonly property color thumbnailRailBackdrop: "#54030b12"
+    readonly property color thumbnailRailBackdropEdge: "#7a173a3e"
+    readonly property color thumbnailRailSurface: "#b20a1a22"
+    readonly property color thumbnailRailBorder: "#b7d5e2de"
+    readonly property color thumbnailRailSelected: accent
+    readonly property color thumbnailRailGlow: Qt.rgba(accent.r, accent.g, accent.b, 0.76)
+    readonly property color thumbnailRailShade: "#82030b14"
+    readonly property color thumbnailRailDot: "#82b8d1cb"
+    readonly property color thumbnailRailDotActive: "#dcfff7e9"
+
     readonly property int panelRadius: 24
     readonly property int cardRadius: 20
     readonly property int thumbnailRadius: 18
