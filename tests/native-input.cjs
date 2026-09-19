@@ -25,17 +25,22 @@ function preparePointer() {
   run('cc', ['-Wall', '-Wextra', '-Werror', '-I', build, path.join(__dirname, 'native-pointer.c'),
     path.join(build, 'virtual-pointer.c'), '-lwayland-client', '-o', pointerBinary]);
 }
-async function pointerAction(x, y, moveOnly = false) {
+async function pointerAction(x, y, moveOnly = false, endpoint = null) {
   preparePointer();
   const monitor = JSON.parse(run('hyprctl', ['monitors', '-j']))[0];
   const args = [x, y, Math.round(monitor.width / monitor.scale),
     Math.round(monitor.height / monitor.scale)].map(value => String(Math.round(value)));
-  if (moveOnly) args.push('--move-only');
+  if (endpoint) {
+    args.push('--drag', String(Math.round(endpoint.x)), String(Math.round(endpoint.y)));
+  } else if (moveOnly) {
+    args.push('--move-only');
+  }
   run(pointerBinary, args);
   await delay(150);
 }
 const click = (x, y) => pointerAction(x, y);
 const movePointer = (x, y) => pointerAction(x, y, true);
+const drag = (x, y, endX, endY) => pointerAction(x, y, false, {x: endX, y: endY});
 function geometry() {
   const g = layers()[0];
   const preferencesPath = state().configPath;
@@ -76,4 +81,4 @@ async function clickControl(control) {
   if (control === 'favorite') offset += 2 * (36 + g.gap) + g.applyWidth + g.gap;
   await click(g.x + g.w - offset, g.y + g.controlsY);
 }
-module.exports = { run, ipc, state, delay, dispatch, key, click, movePointer, geometry, focusPreview, clickControl };
+module.exports = { run, ipc, state, delay, dispatch, key, click, drag, movePointer, geometry, focusPreview, clickControl };

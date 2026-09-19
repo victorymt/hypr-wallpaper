@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { focusPreview, clickControl, click, geometry } = require('./native-input.cjs');
+const { focusPreview, clickControl, click, drag, geometry } = require('./native-input.cjs');
 
 const root = path.resolve(__dirname, '..');
 const config = path.join(root, 'quickshell');
@@ -76,6 +76,31 @@ function passed(name) { console.log(`PASS ${name}`); }
   const clicked = state().visibleThumbs.find(item => item.id === candidate.id && Math.abs(item.x - candidate.x) < 1);
   assert.ok(clicked, 'clicking a thumbnail preserves its viewport position');
   passed('thumbnail click changes selection without moving the strip');
+
+  // Drag the strip and verify the item that lands at the viewport center is
+  // also the image selected by Gallery and shown by PreviewPane.
+  const stripWidth = g.w - g.margin * 2 - (g.w < 1200 ? 24 : 32);
+  const dragSource = state().visibleThumbs.find(item => item.inViewport
+    && item.x > item.width * 1.5
+    && item.x + item.width < stripWidth - item.width * 1.5);
+  assert.ok(dragSource, 'a safe thumbnail drag source');
+  const thumbnailY = g.y + g.h - scalePadding - 12 - thumbnailHeight / 2;
+  const stripX = g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16);
+  const sourceX = stripX + dragSource.x + dragSource.width / 2;
+  await drag(sourceX, thumbnailY, sourceX - dragSource.width * 1.8, thumbnailY);
+  function centeredThumbnail(snapshot) {
+    return snapshot.filter(item => item.inViewport).reduce((best, item) => {
+      if (!best) return item;
+      const center = stripWidth / 2;
+      return Math.abs(item.x + item.width / 2 - center)
+        < Math.abs(best.x + best.width / 2 - center) ? item : best;
+    }, null);
+  }
+  await until(s => {
+    const centered = centeredThumbnail(s.visibleThumbs);
+    return centered && s.previewReadyId === s.selectedId && centered.id === s.selectedId;
+  }, 'drag settles on the selected center thumbnail');
+  passed('drag snapping keeps the center thumbnail and large preview synchronized');
   await focusPreview();
 
   key('END');

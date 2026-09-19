@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include <wayland-client.h>
 #include "virtual-pointer.h"
 
@@ -23,7 +24,9 @@ static void removed(void *data, struct wl_registry *registry, uint32_t name) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5 && !(argc == 6 && strcmp(argv[5], "--move-only") == 0)) return 2;
+    const int move_only = argc == 6 && strcmp(argv[5], "--move-only") == 0;
+    const int drag = argc == 8 && strcmp(argv[5], "--drag") == 0;
+    if (argc != 5 && !move_only && !drag) return 2;
     struct wl_display *display = wl_display_connect(NULL);
     if (!display) return 3;
     struct wl_registry *registry = wl_display_get_registry(display);
@@ -41,7 +44,28 @@ int main(int argc, char **argv) {
     zwlr_virtual_pointer_v1_motion_absolute(pointer, time, atoi(argv[1]), atoi(argv[2]), atoi(argv[3]), atoi(argv[4]));
     zwlr_virtual_pointer_v1_frame(pointer);
     wl_display_roundtrip(display);
-    if (argc == 5) {
+    if (drag) {
+        const int start_x = atoi(argv[1]);
+        const int start_y = atoi(argv[2]);
+        const int end_x = atoi(argv[6]);
+        const int end_y = atoi(argv[7]);
+        zwlr_virtual_pointer_v1_button(pointer, time + 1, 272, WL_POINTER_BUTTON_STATE_PRESSED);
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
+        usleep(20000);
+        for (int step = 1; step <= 5; ++step) {
+            const int x = start_x + (end_x - start_x) * step / 5;
+            const int y = start_y + (end_y - start_y) * step / 5;
+            zwlr_virtual_pointer_v1_motion_absolute(pointer, time + 1 + step,
+                                                     x, y, atoi(argv[3]), atoi(argv[4]));
+            zwlr_virtual_pointer_v1_frame(pointer);
+            wl_display_roundtrip(display);
+            usleep(20000);
+        }
+        zwlr_virtual_pointer_v1_button(pointer, time + 8, 272, WL_POINTER_BUTTON_STATE_RELEASED);
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
+    } else if (!move_only) {
         zwlr_virtual_pointer_v1_button(pointer, time + 1, 272, WL_POINTER_BUTTON_STATE_PRESSED);
         zwlr_virtual_pointer_v1_frame(pointer);
         wl_display_roundtrip(display);

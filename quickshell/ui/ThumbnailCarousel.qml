@@ -18,11 +18,18 @@ Item {
     property bool selectingVisual: false
     property bool adjustingPosition: false
     property bool modelResetPending: false
+    property bool snapSelectionPending: false
     readonly property real thumbnailWidth: Math.max(80, Math.min(thumbnailHeight * 1.6, (Math.max(1, list.width) - thumbnailSpacing * Math.max(0, Preferences.visibleCount - 1)) / Math.max(1, Preferences.visibleCount)))
     readonly property real waveAmplitude: Math.min(40, thumbnailHeight * 0.26)
     readonly property real scalePadding: Math.ceil(thumbnailHeight * (Preferences.centerScale - 1) / 2)
     readonly property real waveHeadroom: waveAmplitude + scalePadding + 8
     readonly property real waveRadius: (thumbnailWidth + thumbnailSpacing) * 2.5
+    readonly property real thumbnailStep: thumbnailWidth + thumbnailSpacing
+    readonly property real centerInset: Math.max(0, (list.width - thumbnailWidth) / 2)
+    // ListView contentX and delegate positions are expressed in content
+    // coordinates. The origin can move when delegates are recycled, so every
+    // index/position conversion must use the same origin.
+    readonly property real listOriginX: list.originX || 0
     implicitHeight: thumbnailHeight + waveHeadroom + scalePadding + 12
     signal selectionRequested(int imageId)
     signal applyRequested
@@ -71,8 +78,8 @@ Item {
             root.publishSnapshot([]);
             return;
         }
-        const step = root.thumbnailWidth + root.thumbnailSpacing;
-        const origin = list.originX || 0;
+        const step = root.thumbnailStep;
+        const origin = root.listOriginX;
         const first = Math.max(0, Math.floor((list.contentX - origin) / step) - 2);
         const last = Math.min(carouselModel.length - 1,
                               Math.ceil((list.contentX + list.width - origin) / step) + 2);
@@ -90,8 +97,8 @@ Item {
 
     function publishVisibleThumbnailState(first, last) {
         const snapshot = [];
-        const step = root.thumbnailWidth + root.thumbnailSpacing;
-        const origin = list.originX || 0;
+        const step = root.thumbnailStep;
+        const origin = root.listOriginX;
         const visibleFirst = Math.max(0, Math.floor((list.contentX - origin) / step));
         const visibleLast = Math.min(carouselModel.length - 1,
                                      Math.ceil((list.contentX + list.width - origin) / step));
@@ -125,12 +132,31 @@ Item {
             centerVisual(visualIndex, false);
     }
 
+    function contentMinX() {
+        return root.listOriginX;
+    }
+
+    function contentMaxX() {
+        return Math.max(root.contentMinX(), root.listOriginX + Math.max(0, list.contentWidth - list.width));
+    }
+
+    function clampContentX(position) {
+        return Math.max(root.contentMinX(), Math.min(root.contentMaxX(), position));
+    }
+
+    function centeredVisualIndex(position) {
+        if (!carouselModel.length)
+            return -1;
+        const nearest = Math.round((position + root.centerInset - root.listOriginX) / root.thumbnailStep);
+        return Math.max(0, Math.min(carouselModel.length - 1, nearest));
+    }
+
     function nearestVisualIndex(logicalIndex) {
         const count = root.images.length;
         if (!Preferences.infiniteLoop || count < 2)
             return logicalIndex;
         const position = snap.running ? snap.to : list.contentX;
-        const center = (position + (list.width - thumbnailWidth) / 2) / (thumbnailWidth + thumbnailSpacing);
+        const center = (position + root.centerInset - root.listOriginX) / root.thumbnailStep;
         const copy = Math.max(0, Math.min(2, Math.round((center - logicalIndex) / count)));
         return logicalIndex + copy * count;
     }
@@ -141,16 +167,15 @@ Item {
             return index;
         const middle = index % count + count;
         // Shift by a whole copy, preserving every thumbnail's viewport position.
-        const shiftedX = list.contentX + (middle - index) * (thumbnailWidth + thumbnailSpacing);
-        if (shiftedX < 0 || shiftedX > Math.max(0, list.contentWidth - list.width))
+        const shiftedX = list.contentX + (middle - index) * root.thumbnailStep;
+        if (shiftedX < root.contentMinX() || shiftedX > root.contentMaxX())
             return index;
         list.contentX = shiftedX;
         return middle;
     }
 
     function targetContentX(index) {
-        const step = root.thumbnailWidth + root.thumbnailSpacing;
-        return Math.max(0, Math.min(Math.max(0, list.contentWidth - list.width), index * step - (list.width - root.thumbnailWidth) / 2));
+        return root.clampContentX(root.listOriginX + index * root.thumbnailStep - root.centerInset);
     }
 
     function centerVisual(index, animated) {
@@ -196,6 +221,7 @@ Item {
         // A mouse click changes the preview without moving the strip. Stop any
         // previous motion first, then restore the exact viewport position after
         // Gallery emits its selection change.
+        snapSelectionPending = false;
         stopMotion();
         const position = list.contentX;
         const currentVisual = visualIndex;
@@ -213,10 +239,32 @@ Item {
         if (!carouselModel.length)
             return;
         stopMotion();
-        const step = root.thumbnailWidth + root.thumbnailSpacing;
-        const nearest = Math.round((list.contentX + (list.width - root.thumbnailWidth) / 2) / step);
-        const index = Math.max(0, Math.min(carouselModel.length - 1, nearest));
+        snapSelectionPending = true;
+        const index = root.centeredVisualIndex(list.contentX);
         selectVisual(rebaseLoop(index), true);
+        if (Preferences.motionDuration <= 0) {
+            snapSelectionPending = false;
+            root.commitSettledSelection();
+        }
+    }
+
+    function commitSettledSelection() {
+        if (!carouselModel.length)
+            return;
+        visualIndex = rebaseLoop(visualIndex);
+        const index = root.centeredVisualIndex(list.contentX);
+        if (index < 0)
+            return;
+        visualIndex = index;
+        const item = carouselModel[index];
+        if (!item || item.id === selectedId)
+            return;
+        selectingVisual = true;
+        try {
+            root.selectionRequested(item.id);
+        } finally {
+            selectingVisual = false;
+        }
     }
 
     onThumbnailSpacingChanged: {
@@ -230,6 +278,7 @@ Item {
     onImagesChanged: scheduleModelReset()
     onSelectedIdChanged: {
         if (selectingVisual || modelResetPending) return;
+        snapSelectionPending = false;
         const index = images.findIndex(item => item.id === selectedId);
         if (index >= 0) centerVisual(nearestVisualIndex(index), true);
     }
@@ -285,7 +334,12 @@ Item {
             if (!root.adjustingPosition && !root.modelResetPending)
                 root.snapToNearest();
         }
-        onDraggingChanged: { if (dragging) snap.stop(); }
+        onDraggingChanged: {
+            if (dragging) {
+                root.snapSelectionPending = false;
+                snap.stop();
+            }
+        }
         onWidthChanged: {
             Qt.callLater(root.recenter);
             root.scheduleVisibleRequest();
@@ -316,7 +370,10 @@ Item {
                 ? (1 + Math.cos(Math.min(1, pointerDistance / root.waveRadius) * Math.PI)) / 2 : 0
             waveOffset: -root.waveAmplitude * waveWeight
             onDecoded: Qt.callLater(root.requestVisibleThumbnails)
-            onPressed: root.stopMotion()
+            onPressed: {
+                root.snapSelectionPending = false;
+                root.stopMotion();
+            }
             onClicked: {
                 root.forceActiveFocus();
                 root.selectThumbnail(index);
@@ -326,10 +383,11 @@ Item {
         WheelHandler {
             target: null
             onWheel: event => {
+                root.snapSelectionPending = false;
                 root.stopMotion();
                 const pixels = Math.abs(event.pixelDelta.x) > Math.abs(event.pixelDelta.y) ? event.pixelDelta.x : event.pixelDelta.y;
                 const angle = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y) ? event.angleDelta.x : event.angleDelta.y;
-                list.contentX = Math.max(0, Math.min(Math.max(0, list.contentWidth - list.width), list.contentX - (pixels || angle / 2) * Preferences.dragSensitivity));
+                list.contentX = root.clampContentX(list.contentX - (pixels || angle / 2) * Preferences.dragSensitivity);
                 event.accepted = true;
             }
         }
@@ -357,7 +415,14 @@ Item {
         epsilon: 0.25
         // velocity is a speed limit, not an initial flick velocity.
         velocity: 0
-        onFinished: root.visualIndex = root.rebaseLoop(root.visualIndex)
+        onFinished: {
+            if (root.snapSelectionPending) {
+                root.snapSelectionPending = false;
+                root.commitSettledSelection();
+            } else {
+                root.visualIndex = root.rebaseLoop(root.visualIndex);
+            }
+        }
     }
     Text {
         anchors.centerIn: list
