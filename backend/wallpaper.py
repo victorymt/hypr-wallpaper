@@ -47,8 +47,7 @@ def oriented_size(source, path):
 
 
 def cache_root():
-    return Path(os.environ.get("HYPR_WALLPAPER_CACHE") or
-                Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "hypr-wallpaper")
+    return Path(os.environ.get("HYPR_WALLPAPER_CACHE") or "/data/cache/hypr-wallpaper")
 
 
 def atomic_json(path, value):

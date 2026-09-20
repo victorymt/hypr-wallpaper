@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.parse import unquote, urlparse
 
 from PIL import Image
-from backend.wallpaper import Library, apply_image
+from backend.wallpaper import Library, apply_image, cache_root
 
 
 class BackendTest(unittest.TestCase):
@@ -36,6 +36,12 @@ class BackendTest(unittest.TestCase):
     def tearDown(self):
         self.environment.stop()
         self.temp.cleanup()
+
+    def test_cache_root_defaults_to_data_cache_and_honors_override(self):
+        with patch.dict(os.environ, {"HYPR_WALLPAPER_CACHE": "", "XDG_CACHE_HOME": str(self.base / "xdg")}, clear=False):
+            self.assertEqual(cache_root(), Path("/data/cache/hypr-wallpaper"))
+        with patch.dict(os.environ, {"HYPR_WALLPAPER_CACHE": str(self.base / "custom-cache")}, clear=False):
+            self.assertEqual(cache_root(), self.base / "custom-cache")
 
     def fake(self, body):
         executable = self.base / "fake matugen"

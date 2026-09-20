@@ -54,7 +54,7 @@ qs -p /data/project/hypr-wallpaper/quickshell ipc call wallpaper toggle
 
 `wall-theme` in `~/.bashrc_person` opens this picker. The picker scans
 `/data/Wallpapers` (override with `HYPR_WALLPAPER_DIR`), creates on-demand
-thumbnails under `~/.cache/hypr-wallpaper`, and applies the selected original
+thumbnails under `/data/cache/hypr-wallpaper` by default, and applies the selected original
 file with `matugen image`. Matugen's configured `awww` command and post-hooks
 remain the single source of truth for wallpaper and application theme updates.
 
