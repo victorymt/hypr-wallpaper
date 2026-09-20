@@ -18,6 +18,7 @@ Item {
     property bool hoverReady: false
     property bool hoverRequestIssued: false
     property Item hoverPreviewObject: null
+    property bool frontHiddenForHover: false
     readonly property string hoverPreviewKind: hoverSource ? "preview" : ""
     readonly property int hoverPreviewId: hoverReady && !failed && hoverItem ? hoverItem.id : -1
     signal detailsRequested(Item origin)
@@ -66,6 +67,7 @@ Item {
             return;
         }
         hoverItem = item;
+        frontHiddenForHover = false;
         release(hoverPreviewObject);
         hoverPreviewObject = null;
         hoverSource = "";
@@ -104,6 +106,7 @@ Item {
         hoverSource = "";
         hoverReady = false;
         hoverRequestIssued = false;
+        frontHiddenForHover = false;
         if (hadHover)
             Gallery.requestSelected();
     }
@@ -136,6 +139,7 @@ Item {
     function acceptHover(image) {
         if (image !== hoverPreviewObject || image.status !== Image.Ready || !hoverItem)
             return;
+        frontHiddenForHover = true;
         hoverReady = true;
         image.opacity = 1;
     }
@@ -161,7 +165,7 @@ Item {
             contentUnderBorder: true
             contentInsideBorder: false
             opacity: 0
-            visible: !root.failed
+            visible: !root.failed && (slot.isHover || !root.frontHiddenForHover)
             Behavior on opacity {
                 NumberAnimation {
                     duration: Preferences.motionDuration
