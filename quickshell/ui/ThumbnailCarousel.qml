@@ -9,6 +9,8 @@ Item {
     property var favorites: []
     property bool active: false
     property bool settingsOpen: false
+    property bool waveHovered: false
+    property real wavePointerX: 0
     property string emptyMessage: ""
     property int thumbnailHeight: 144
     property int thumbnailSpacing: Preferences.thumbnailSpacing
@@ -32,10 +34,10 @@ Item {
     // index/position conversion must use the same origin.
     readonly property real listOriginX: list.originX || 0
     readonly property real viewportCenterX: list.contentX + list.width / 2
-    readonly property bool waveActive: Preferences.animations && waveHover.hovered && waveHover.enabled
+    readonly property bool waveActive: Preferences.animations && root.waveHovered && !root.settingsOpen
     readonly property int hoverCandidateId: hoverCandidate ? hoverCandidate.id : -1
     readonly property real waveFocusX: waveActive
-        ? list.contentX + waveHover.point.position.x - list.x
+        ? list.contentX + root.wavePointerX - list.x
         : viewportCenterX
     readonly property real maxTilt: 8
     readonly property int paginationIndex: images.length ? Math.max(0, images.findIndex(item => item.id === selectedId)) : -1
@@ -492,14 +494,6 @@ Item {
                 event.accepted = true;
             }
         }
-    }
-    // Observe the common ancestor, so a sibling hover surface cannot obscure
-    // the thumbnail buttons. Coordinates stay outside the scrolling content.
-    HoverHandler {
-        id: waveHover
-        blocking: false
-        enabled: !root.settingsOpen
-        onHoveredChanged: if (!hovered) root.cancelHoverPreview()
     }
     Timer {
         id: hoverPreviewTimer

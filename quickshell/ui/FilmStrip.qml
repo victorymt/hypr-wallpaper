@@ -48,6 +48,12 @@ Rectangle {
         anchors.fill: parent
         onPressed: root.forceActiveFocus()
     }
+    HoverHandler {
+        id: waveHover
+        blocking: false
+        enabled: !root.settingsOpen
+        onHoveredChanged: if (!hovered) carousel.cancelHoverPreview()
+    }
     Rectangle {
         id: railSurface
         z: 1
@@ -94,6 +100,8 @@ Rectangle {
         height: implicitHeight
         thumbnailHeight: root.thumbnailHeight
         contentPadding: root.contentPadding
+        waveHovered: waveHover.hovered
+        wavePointerX: waveHover.point.position.x - carousel.x
         settingsOpen: root.settingsOpen
         images: Gallery.filtered
         selectedId: Gallery.selectedId
