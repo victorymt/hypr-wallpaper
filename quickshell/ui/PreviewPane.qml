@@ -16,8 +16,11 @@ Item {
     property var hoverItem: null
     property string hoverSource: ""
     property bool hoverReady: false
-    property bool hoverRequestIssued: false
     property Item hoverPreviewObject: null
+    property var pendingHoverItem: null
+    property string pendingHoverSource: ""
+    property bool pendingHoverRequestIssued: false
+    property Item pendingHoverPreviewObject: null
     property bool frontHiddenForHover: false
     readonly property string hoverPreviewKind: hoverSource ? "preview" : ""
     readonly property int hoverPreviewId: hoverReady && !failed && hoverItem ? hoverItem.id : -1
@@ -62,50 +65,56 @@ Item {
 
     function showHoverPreview(item) {
         if (!item || item.id === Gallery.selectedId) {
-            if (hoverItem)
+            if (hoverItem || pendingHoverItem)
                 clearHoverPreview();
             return;
         }
-        hoverItem = item;
-        frontHiddenForHover = false;
-        release(hoverPreviewObject);
-        hoverPreviewObject = null;
-        hoverSource = "";
-        hoverReady = false;
-        hoverRequestIssued = false;
+        if ((hoverItem && hoverItem.id === item.id) ||
+                (pendingHoverItem && pendingHoverItem.id === item.id))
+            return;
+        pendingHoverItem = item;
+        release(pendingHoverPreviewObject);
+        pendingHoverPreviewObject = null;
+        pendingHoverSource = "";
+        pendingHoverRequestIssued = false;
         refreshHoverPreview();
     }
 
     function refreshHoverPreview() {
-        if (!hoverItem)
+        if (!pendingHoverItem)
             return;
-        const source = ImageRenderService.imageUrl(hoverItem, "preview");
+        const source = ImageRenderService.imageUrl(pendingHoverItem, "preview");
         if (source) {
-            hoverSource = source;
-            hoverRequestIssued = false;
-            if (!hoverPreviewObject) {
-                hoverPreviewObject = imageComponent.createObject(root, {
-                    ticket: request, imageId: hoverItem.id,
-                    ratio: hoverItem.width / hoverItem.height, isHover: true
+            pendingHoverSource = source;
+            pendingHoverRequestIssued = false;
+            if (!pendingHoverPreviewObject) {
+                pendingHoverPreviewObject = imageComponent.createObject(root, {
+                    ticket: request, imageId: pendingHoverItem.id,
+                    ratio: pendingHoverItem.width / pendingHoverItem.height, isHover: true
                 });
-                hoverPreviewObject.source = source;
+                pendingHoverPreviewObject.source = source;
             }
             return;
         }
-        if (hoverRequestIssued || Gallery.imageError(hoverItem, "preview"))
+        if (pendingHoverRequestIssued || Gallery.imageError(pendingHoverItem, "preview"))
             return;
-        hoverRequestIssued = true;
-        Gallery.requestImage(hoverItem, "preview", false, -1);
+        pendingHoverRequestIssued = true;
+        Gallery.requestImage(pendingHoverItem, "preview", false, -1);
     }
 
     function clearHoverPreview() {
-        const hadHover = !!hoverItem || !!hoverSource || hoverRequestIssued;
+        const hadHover = !!hoverItem || !!pendingHoverItem || !!hoverSource || !!pendingHoverSource
+            || pendingHoverRequestIssued;
         hoverItem = null;
         release(hoverPreviewObject);
         hoverPreviewObject = null;
+        pendingHoverItem = null;
+        release(pendingHoverPreviewObject);
+        pendingHoverPreviewObject = null;
         hoverSource = "";
+        pendingHoverSource = "";
         hoverReady = false;
-        hoverRequestIssued = false;
+        pendingHoverRequestIssued = false;
         frontHiddenForHover = false;
         if (hadHover)
             Gallery.requestSelected();
@@ -137,11 +146,20 @@ Item {
     }
 
     function acceptHover(image) {
-        if (image !== hoverPreviewObject || image.status !== Image.Ready || !hoverItem)
+        if (image !== pendingHoverPreviewObject || image.status !== Image.Ready || !pendingHoverItem)
             return;
+        const previous = hoverPreviewObject;
+        hoverPreviewObject = image;
+        hoverItem = pendingHoverItem;
+        hoverSource = pendingHoverSource;
+        pendingHoverPreviewObject = null;
+        pendingHoverItem = null;
+        pendingHoverSource = "";
+        pendingHoverRequestIssued = false;
         frontHiddenForHover = true;
         hoverReady = true;
         image.opacity = 1;
+        release(previous);
     }
 
     Component {
