@@ -108,7 +108,7 @@ AbstractButton {
                     id: thumbnailPlaceholder
                     anchors.fill: parent
                     visible: !thumbnailImage.visible
-                    color: thumb.imageError ? Theme.surfaceHover : Theme.thumbnailRailSurface
+                    color: thumb.imageError ? Theme.surfaceHover : Theme.thumbnail
                     opacity: 0.94
                     Icon {
                         anchors.centerIn: parent
@@ -136,9 +136,9 @@ AbstractButton {
                         text: thumb.item.name
                         elide: Text.ElideMiddle
                         horizontalAlignment: Text.AlignHCenter
-                        color: Theme.highlight
+                        color: Theme.muted
                         font.family: Theme.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: 10
                     }
                 }
                 Image {
@@ -151,7 +151,7 @@ AbstractButton {
                     asynchronous: true
                     cache: false
                     visible: status === Image.Ready
-                    opacity: thumb.selected ? 1 : thumb.hovered ? 0.96 : 0.86
+                    opacity: thumb.selected ? 1 : thumb.hovered ? 0.98 : 0.9
                     Behavior on opacity {
                         NumberAnimation {
                             duration: thumb.animations ? thumb.motionDuration : 0
@@ -161,16 +161,22 @@ AbstractButton {
                 Rectangle {
                     anchors.fill: parent
                     color: Theme.thumbnailRailShade
-                    opacity: 0.12 + thumb.edgeWeight * 0.48
+                    opacity: 0.06 + thumb.edgeWeight * 0.34
                 }
                 Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: parent.height * 0.34
+                    height: parent.height * 0.44
+                    opacity: thumb.selected || thumb.hovered ? 0.92 : 0.45
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: thumb.animations ? thumb.motionDuration : 0
+                        }
+                    }
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#00030b12" }
-                        GradientStop { position: 1.0; color: "#bd030a12" }
+                        GradientStop { position: 0.0; color: "#00060a10" }
+                        GradientStop { position: 1.0; color: "#d8060a10" }
                     }
                 }
             }
@@ -192,40 +198,39 @@ AbstractButton {
             Rectangle {
                 visible: thumb.selected
                 anchors.fill: artworkFrame
-                anchors.margins: -5
+                anchors.margins: -3
                 color: "transparent"
-                radius: Theme.thumbnailRadius + 5
+                radius: Theme.thumbnailRadius + 3
                 border.width: 2
                 border.color: Theme.thumbnailRailGlow
-                opacity: 0.42
+                opacity: 0.45
             }
             Rectangle {
                 anchors.fill: artworkFrame
                 color: "transparent"
                 radius: Theme.thumbnailRadius
-                border.width: thumb.selected ? 3 : 1
-                border.color: thumb.selected ? Theme.thumbnailRailSelected : Theme.thumbnailRailBorder
-                opacity: thumb.selected ? 1 : 0.76
+                border.width: thumb.selected ? 2 : 1
+                border.color: thumb.selected ? Theme.thumbnailRailSelected : thumb.hovered ? "#66ffffff" : Theme.thumbnailRailBorder
             }
             Rectangle {
                 visible: thumb.selected
                 anchors {
                     right: artworkFrame.right
                     top: artworkFrame.top
-                    margins: 12
+                    margins: 8
                 }
-                width: 24
-                height: 24
-                radius: 12
-                color: Theme.thumbnailRailSelected
+                width: 22
+                height: 22
+                radius: 11
+                color: Theme.accent
                 border.width: 1
-                border.color: Theme.highlight
+                border.color: "#33000000"
                 Icon {
                     anchors.centerIn: parent
-                    width: 13
-                    height: 13
+                    width: 12
+                    height: 12
                     name: "Check"
-                    color: Theme.text
+                    color: Theme.accentOnFill
                 }
             }
             Text {
@@ -233,31 +238,38 @@ AbstractButton {
                     left: artworkFrame.left
                     right: artworkFrame.right
                     bottom: artworkFrame.bottom
-                    leftMargin: 14
-                    rightMargin: 36
-                    bottomMargin: 12
+                    leftMargin: 10
+                    rightMargin: thumb.favorite ? 34 : 10
+                    bottomMargin: 9
                 }
                 visible: thumb.selected || thumb.hovered
                 text: thumb.item.name
                 elide: Text.ElideRight
-                font.pixelSize: 10
+                font.pixelSize: 11
+                font.weight: Font.Medium
                 font.family: Theme.fontFamily
-                color: Theme.highlight
-                style: Text.Outline
-                styleColor: "#c0000710"
+                color: "#f4f7fb"
             }
-            Icon {
+            Rectangle {
                 visible: thumb.favorite
                 anchors {
                     right: artworkFrame.right
                     bottom: artworkFrame.bottom
-                    rightMargin: 12
-                    bottomMargin: 12
+                    margins: 8
                 }
-                width: 14
-                height: 14
-                name: "Heart"
-                color: Theme.rose
+                width: 22
+                height: 22
+                radius: 11
+                color: "#a80c1118"
+                border.width: 1
+                border.color: "#26ffffff"
+                Icon {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    name: "Heart"
+                    color: Theme.rose
+                }
             }
         }
     }

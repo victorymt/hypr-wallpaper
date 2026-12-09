@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell.Widgets
 import qs.services
 
 Rectangle {
@@ -19,30 +20,11 @@ Rectangle {
     readonly property int hoverCandidateId: carousel.hoverCandidateId
     readonly property string message: errorMessage || Picker.toast
     height: toolbarHeight + carousel.implicitHeight
-    color: Theme.panel
+    color: "transparent"
     radius: cornerRadius
-    border.width: 1
-    border.color: Theme.highlight
     function focusSearch() { toolbar.focusSearch(); }
     function focusSettings() { toolbar.focusSettings(); }
     function focusDetails() { toolbar.focusDetails(); }
-    // Small clay-like accents stay clear of the artwork and pointer hit areas.
-    Row {
-        anchors.right: parent.right
-        anchors.rightMargin: 24
-        y: root.toolbarHeight + 5
-        spacing: 5
-        Repeater {
-            model: [Theme.mint, Theme.rose, Theme.butter]
-            Rectangle {
-                required property color modelData
-                width: 5
-                height: 5
-                radius: 2.5
-                color: modelData
-            }
-        }
-    }
 
     MouseArea {
         anchors.fill: parent
@@ -54,21 +36,52 @@ Rectangle {
         enabled: !root.settingsOpen
         onHoveredChanged: if (!hovered) carousel.cancelHoverPreview()
     }
-    Rectangle {
-        id: railSurface
-        z: 1
-        anchors {
-            left: parent.left
-            right: parent.right
-            top: toolbar.bottom
-            bottom: parent.bottom
+    ClippingRectangle {
+        id: dockShell
+        z: 0
+        anchors.fill: parent
+        radius: root.cornerRadius
+        color: Theme.panel
+        border.width: 1
+        border.color: Theme.border
+        contentUnderBorder: true
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Vertical
+                GradientStop { position: 0.0; color: Theme.panelTop }
+                GradientStop { position: 0.42; color: Theme.panel }
+                GradientStop { position: 1.0; color: Theme.panelBottom }
+            }
         }
-        gradient: Gradient {
-            orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: Theme.thumbnailRailFadeTop }
-            GradientStop { position: 0.36; color: Theme.thumbnailRailFadeMid }
-            GradientStop { position: 0.76; color: Theme.thumbnailRailFadeBottom }
-            GradientStop { position: 1.0; color: Theme.thumbnailRailFadeBottom }
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: 1
+            color: Theme.highlight
+            opacity: 0.7
+        }
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: root.toolbarHeight
+            color: "#0bffffff"
+            Rectangle {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                }
+                height: 1
+                color: Theme.borderSubtle
+            }
         }
         Rectangle {
             anchors {
@@ -76,9 +89,14 @@ Rectangle {
                 right: parent.right
                 bottom: parent.bottom
             }
-            height: 1
-            color: Theme.thumbnailRailEdgeGlow
-            opacity: 0.48
+            height: 2
+            opacity: 0.65
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Theme.thumbnailRailEdgeGlow }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
         }
     }
     GalleryToolbar {

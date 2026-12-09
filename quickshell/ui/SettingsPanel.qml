@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell.Widgets
 import qs.services
 import qs.components
 
@@ -49,36 +50,54 @@ FocusScope {
     }
     Rectangle {
         x: 0
-        y: 4
+        y: 6
         width: parent.width
         height: parent.height
         color: Theme.shadow
         radius: Theme.cardRadius
     }
-    Rectangle {
+    ClippingRectangle {
         anchors.fill: parent
         color: Theme.card
         radius: Theme.cardRadius
         border.width: 1
-        border.color: Theme.highlight
+        border.color: Theme.border
+        contentUnderBorder: true
+
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: 1
+            color: Theme.highlight
+            opacity: 0.65
+        }
     }
     RowLayout {
         id: header
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 20
+        anchors.topMargin: 18
+        anchors.leftMargin: 20
+        anchors.rightMargin: 16
         height: 36
+        spacing: 10
         Rectangle {
-            implicitWidth: 28
-            implicitHeight: 28
-            radius: 10
-            color: Theme.rose
+            implicitWidth: 30
+            implicitHeight: 30
+            radius: 9
+            color: Theme.accentSoft
+            border.width: 1
+            border.color: Theme.accentBorder
             Icon {
                 anchors.centerIn: parent
                 name: "SlidersHorizontal"
-                implicitWidth: 16
-                implicitHeight: 16
+                color: Theme.accent
+                implicitWidth: 15
+                implicitHeight: 15
             }
         }
         Text {
@@ -99,20 +118,38 @@ FocusScope {
             onClicked: root.closeRequested()
         }
     }
+    Rectangle {
+        id: headerDivider
+        anchors.top: header.bottom
+        anchors.topMargin: 12
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        height: 1
+        color: Theme.borderSubtle
+    }
     Flickable {
         id: scroll
-        anchors.top: header.bottom
+        anchors.top: headerDivider.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: 18
+        anchors.topMargin: 12
         anchors.bottomMargin: 20
         anchors.leftMargin: 20
-        anchors.rightMargin: 12
+        anchors.rightMargin: 10
         flickableDirection: Flickable.VerticalFlick
         ScrollBar.vertical: ScrollBar {
+            id: settingsScrollBar
             activeFocusOnTab: false
             policy: scroll.contentHeight > scroll.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            contentItem: Rectangle {
+                implicitWidth: 4
+                radius: 2
+                color: settingsScrollBar.pressed ? "#75ffffff" : "#38ffffff"
+            }
+            background: Item {}
         }
         onHeightChanged: Qt.callLater(root.ensureFocusedVisible)
         clip: true
@@ -121,7 +158,14 @@ FocusScope {
         ColumnLayout {
             id: content
             width: scroll.width - 12
-            spacing: 18
+            spacing: 16
+            Text {
+                text: "动效与浏览"
+                color: Theme.subtle
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Text {
@@ -140,29 +184,32 @@ FocusScope {
                     checked: Preferences.animations
                     onToggled: Preferences.animations = checked
                     Accessible.name: "界面动画"
-                    implicitWidth: 34
+                    implicitWidth: 36
                     implicitHeight: 24
                     indicator: Rectangle {
                         x: 0
-                        y: 3
-                        width: 34
-                        height: 19
+                        y: 2
+                        width: 36
+                        height: 20
                         radius: 10
                         color: animations.checked ? Theme.accent : Theme.track
                         border.width: animations.visualFocus ? 2 : 0
-                        border.color: Theme.accentInk
+                        border.color: Theme.highlight
+                        Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         Rectangle {
-                            x: animations.checked ? 18 : 3
+                            x: animations.checked ? 19 : 3
                             y: 3
-                            width: 13
-                            height: 13
+                            width: 14
+                            height: 14
                             radius: 7
-                            color: animations.checked ? Theme.accentInk : Theme.surface
+                            color: animations.checked ? Theme.accentOnFill : "#dce4ee"
                             Behavior on x {
                                 NumberAnimation {
                                     duration: Preferences.motionDuration
+                                    easing.type: Easing.OutCubic
                                 }
                             }
+                            Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         }
                     }
                 }
@@ -297,19 +344,39 @@ FocusScope {
                     checked: Preferences.infiniteLoop
                     onToggled: Preferences.infiniteLoop = checked
                     Accessible.name: "无限滚动"
-                    implicitWidth: 34
+                    implicitWidth: 36
                     implicitHeight: 24
                     indicator: Rectangle {
-                        x: 0; y: 3; width: 34; height: 19; radius: 10
+                        x: 0; y: 2; width: 36; height: 20; radius: 10
                         color: infiniteSwitch.checked ? Theme.accent : Theme.track
                         border.width: infiniteSwitch.visualFocus ? 2 : 0
-                        border.color: Theme.accentInk
+                        border.color: Theme.highlight
+                        Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         Rectangle {
-                            x: infiniteSwitch.checked ? 18 : 3; y: 3; width: 13; height: 13; radius: 7
-                            color: infiniteSwitch.checked ? Theme.accentInk : Theme.surface
+                            x: infiniteSwitch.checked ? 19 : 3; y: 3; width: 14; height: 14; radius: 7
+                            color: infiniteSwitch.checked ? Theme.accentOnFill : "#dce4ee"
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: Preferences.motionDuration
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         }
                     }
                 }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.borderSubtle
+            }
+            Text {
+                text: "主图预览"
+                color: Theme.subtle
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -329,16 +396,24 @@ FocusScope {
                     checked: Preferences.previewBorder
                     onToggled: Preferences.previewBorder = checked
                     Accessible.name: "主图边框"
-                    implicitWidth: 34
+                    implicitWidth: 36
                     implicitHeight: 24
                     indicator: Rectangle {
-                        x: 0; y: 3; width: 34; height: 19; radius: 10
+                        x: 0; y: 2; width: 36; height: 20; radius: 10
                         color: borderSwitch.checked ? Theme.accent : Theme.track
                         border.width: borderSwitch.visualFocus ? 2 : 0
-                        border.color: Theme.accentInk
+                        border.color: Theme.highlight
+                        Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         Rectangle {
-                            x: borderSwitch.checked ? 18 : 3; y: 3; width: 13; height: 13; radius: 7
-                            color: borderSwitch.checked ? Theme.accentInk : Theme.surface
+                            x: borderSwitch.checked ? 19 : 3; y: 3; width: 14; height: 14; radius: 7
+                            color: borderSwitch.checked ? Theme.accentOnFill : "#dce4ee"
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: Preferences.motionDuration
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
                         }
                     }
                 }
@@ -372,6 +447,18 @@ FocusScope {
                 value: Preferences.previewBorderWidth
                 Layout.fillWidth: true
                 onMoved: value => Preferences.previewBorderWidth = value
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.borderSubtle
+            }
+            Text {
+                text: "主题强调色"
+                color: Theme.subtle
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -408,32 +495,34 @@ FocusScope {
                         required property int index
                         KeyNavigation.tab: index < 2 ? swatches.itemAt(index + 1) : reset
                         KeyNavigation.backtab: index > 0 ? swatches.itemAt(index - 1) : Preferences.previewBorder ? borderWidthSlider.focusControl : radiusSlider.focusControl
-                        implicitWidth: 28
-                        implicitHeight: 28
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        hoverEnabled: true
                         Accessible.name: modelData.label
                         activeFocusOnTab: true
                         onClicked: Preferences.accentName = modelData.name
                         contentItem: Item {
                             Rectangle {
                                 anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                radius: 9
+                                width: 20
+                                height: 20
+                                radius: 10
                                 color: swatch.modelData.color
                                 Icon {
                                     anchors.centerIn: parent
                                     visible: Preferences.accentName === swatch.modelData.name
                                     name: "Check"
+                                    color: Theme.accentOnFill
                                     width: 12
                                     height: 12
                                 }
                             }
                         }
                         background: Rectangle {
-                            radius: 14
-                            color: "transparent"
-                            border.width: Preferences.accentName === swatch.modelData.name || swatch.visualFocus ? 1 : 0
-                            border.color: Theme.accentInk
+                            radius: 15
+                            color: swatch.hovered ? Theme.surfaceHover : "transparent"
+                            border.width: Preferences.accentName === swatch.modelData.name || swatch.visualFocus ? 1.5 : 0
+                            border.color: swatch.visualFocus ? Theme.highlight : Theme.accentBorder
                         }
                     }
                 }
@@ -441,7 +530,7 @@ FocusScope {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 1
-                color: Theme.border
+                color: Theme.borderSubtle
             }
             AbstractButton {
                 id: reset
@@ -456,10 +545,12 @@ FocusScope {
                 activeFocusOnTab: true
                 onClicked: Preferences.resetAppearance()
                 background: Rectangle {
-                    color: reset.hovered ? Theme.accent : Theme.surfaceHover
+                    color: reset.down ? Theme.surfaceActive : reset.hovered ? Theme.surfaceHover : Theme.surfaceInset
                     radius: Theme.buttonRadius
-                    border.width: reset.visualFocus ? 2 : 0
-                    border.color: Theme.accentInk
+                    border.width: reset.visualFocus ? 2 : 1
+                    border.color: reset.visualFocus ? Theme.accent : Theme.border
+                    Behavior on color { ColorAnimation { duration: Theme.motionDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Theme.motionDuration } }
                 }
                 contentItem: Item {
                     Row {
@@ -467,15 +558,17 @@ FocusScope {
                         spacing: 8
                         Icon {
                             name: "RotateCcw"
+                            color: reset.hovered ? Theme.text : Theme.muted
                             width: 14
                             height: 14
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
                             text: reset.text
-                            color: Theme.muted
+                            color: reset.hovered ? Theme.text : Theme.muted
                             font.family: Theme.fontFamily
-                    font.pixelSize: 12
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
                         }
                     }
                 }

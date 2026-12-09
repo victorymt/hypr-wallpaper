@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 import qs.services
 import qs.components
 
@@ -42,25 +43,60 @@ FocusScope {
     }
 
     Rectangle {
+        x: 0
+        y: 6
+        width: parent.width
+        height: parent.height
+        radius: Theme.cardRadius
+        color: Theme.shadow
+    }
+    ClippingRectangle {
         anchors.fill: parent
         radius: Theme.cardRadius
         color: Theme.card
         border.width: 1
-        border.color: Theme.highlight
+        border.color: Theme.border
+        contentUnderBorder: true
+
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: 1
+            color: Theme.highlight
+            opacity: 0.65
+        }
     }
     MouseArea { anchors.fill: parent; onPressed: root.forceActiveFocus() }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 16
+        spacing: 14
         RowLayout {
             Layout.fillWidth: true
-            Icon { name: "CircleAlert"; color: Theme.error }
+            spacing: 10
+            Rectangle {
+                implicitWidth: 32
+                implicitHeight: 32
+                radius: 10
+                color: Theme.errorSoft
+                border.width: 1
+                border.color: "#45f87171"
+                Icon {
+                    anchors.centerIn: parent
+                    width: 17
+                    height: 17
+                    name: "CircleAlert"
+                    color: Theme.error
+                }
+            }
             Text {
                 text: "问题详情"
                 Layout.fillWidth: true
                 font.family: Theme.fontFamily
-                font.pixelSize: 16
+                font.pixelSize: 15
                 font.weight: Font.DemiBold
                 color: Theme.text
             }
@@ -74,6 +110,11 @@ FocusScope {
                 onClicked: root.closeRequested()
             }
         }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Theme.borderSubtle
+        }
         ScrollView {
             id: scroll
             Layout.fillWidth: true
@@ -81,7 +122,17 @@ FocusScope {
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            ScrollBar.vertical: ScrollBar {
+                id: detailsScrollBar
+                policy: ScrollBar.AsNeeded
+                activeFocusOnTab: false
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: 2
+                    color: detailsScrollBar.pressed ? "#75ffffff" : "#38ffffff"
+                }
+                background: Item {}
+            }
             TextArea {
                 id: detailText
                 objectName: "errorText"
@@ -92,10 +143,11 @@ FocusScope {
                 activeFocusOnTab: true
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
+                padding: 14
                 font.family: Theme.fontFamily
                 font.pixelSize: 13
                 color: Theme.text
-                selectionColor: Theme.accent
+                selectionColor: Theme.accentSoft
                 selectedTextColor: Theme.text
                 Accessible.name: "完整错误信息"
                 KeyNavigation.backtab: closeButton
@@ -104,7 +156,12 @@ FocusScope {
                     if (!(event.modifiers & Qt.ShiftModifier) && root.scrollText(event.key))
                         event.accepted = true;
                 }
-                background: Rectangle { color: Theme.surface; radius: Theme.buttonRadius }
+                background: Rectangle {
+                    color: Theme.surfaceInset
+                    radius: 12
+                    border.width: 1
+                    border.color: detailText.activeFocus ? Theme.accentBorder : Theme.borderSubtle
+                }
             }
         }
         RowLayout {

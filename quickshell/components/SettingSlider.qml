@@ -16,7 +16,7 @@ ColumnLayout {
     property Item nextFocus: null
     property Item previousFocus: null
     signal moved(real value)
-    spacing: 12
+    spacing: 10
     RowLayout {
         Layout.fillWidth: true
         Text {
@@ -26,11 +26,22 @@ ColumnLayout {
             font.pixelSize: 12
             Layout.fillWidth: true
         }
-        Text {
-            text: (root.decimals > 0 ? Number(slider.value).toFixed(root.decimals) : Math.round(slider.value)) + root.suffix
-            color: Theme.accentInk
-            font.family: Theme.fontFamily
-            font.pixelSize: 12
+        Rectangle {
+            implicitWidth: valueText.implicitWidth + 12
+            implicitHeight: 20
+            radius: 6
+            color: Theme.accentSoft
+            border.width: 1
+            border.color: Theme.accentBorder
+            Text {
+                id: valueText
+                anchors.centerIn: parent
+                text: (root.decimals > 0 ? Number(slider.value).toFixed(root.decimals) : Math.round(slider.value)) + root.suffix
+                color: Theme.accent
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+            }
         }
     }
     Slider {
@@ -43,37 +54,45 @@ ColumnLayout {
         implicitHeight: 20
         leftPadding: 0
         rightPadding: 0
+        hoverEnabled: true
         onMoved: root.moved(value)
         Accessible.name: root.label
         background: Rectangle {
             x: slider.leftPadding
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
             width: slider.availableWidth
-            height: 6
-            radius: 3
+            height: 4
+            radius: 2
             color: Theme.track
             Rectangle {
                 width: parent.width * slider.visualPosition
                 height: parent.height
-                radius: 3
+                radius: 2
                 color: Theme.accent
             }
         }
         handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: slider.topPadding + slider.availableHeight / 2 - height / 2
-            width: 20
-            height: 20
-            radius: 10
-            color: slider.pressed ? Theme.accent : Theme.surface
-            border.width: 2
-            border.color: slider.visualFocus ? Theme.accentInk : Qt.darker(Theme.accent, 1.15)
+            width: 16
+            height: 16
+            radius: 8
+            color: slider.pressed ? Theme.accent : "#f0f5fa"
+            border.width: slider.visualFocus ? 2 : 1.5
+            border.color: slider.visualFocus ? Theme.accent : Theme.accentBorder
+            scale: (slider.hovered || slider.pressed) && Preferences.animations ? 1.12 : 1.0
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Theme.motionDuration
+                    easing.type: Easing.OutCubic
+                }
+            }
             Rectangle {
                 anchors.centerIn: parent
-                width: 6
-                height: 6
-                radius: 3
-                color: Theme.accentInk
+                width: 5
+                height: 5
+                radius: 2.5
+                color: slider.pressed ? Theme.accentOnFill : Theme.accent
             }
         }
     }

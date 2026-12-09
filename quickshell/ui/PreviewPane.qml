@@ -1,27 +1,29 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import Quickshell.Widgets
 import qs.services
 import qs.components
 
 Item {
     id: root
-    property ClippingRectangle front: null
-    property ClippingRectangle retiring: null
-    property ClippingRectangle pending: null
+    property PreviewSlot front: null
+    property PreviewSlot retiring: null
+    property PreviewSlot pending: null
     property int request: 0
     property bool loading: false
     property bool failed: false
     property var hoverItem: null
     property string hoverSource: ""
     property bool hoverReady: false
-    property Item hoverPreviewObject: null
+    property PreviewSlot hoverPreviewObject: null
     property var pendingHoverItem: null
     property string pendingHoverSource: ""
     property bool pendingHoverRequestIssued: false
-    property Item pendingHoverPreviewObject: null
+    property PreviewSlot pendingHoverPreviewObject: null
     property bool frontHiddenForHover: false
+    readonly property PreviewSlot activeSlot: root.frontHiddenForHover ? root.hoverPreviewObject : root.front
     readonly property string hoverPreviewKind: hoverSource ? "preview" : ""
     readonly property int hoverPreviewId: hoverReady && !failed && hoverItem ? hoverItem.id : -1
     signal detailsRequested(Item origin)
@@ -162,44 +164,109 @@ Item {
         release(previous);
     }
 
-    Component {
-        id: imageComponent
-        ClippingRectangle {
-            id: slot
-            property int ticket: 0
-            property int imageId: -1
-            property real ratio: 1
-            property bool isHover: false
-            property alias source: image.source
-            readonly property int status: image.status
-            onStatusChanged: slot.isHover ? root.acceptHover(slot) : root.accept(slot)
-            anchors.centerIn: parent
-            width: Math.min(root.width, root.height * ratio)
-            height: width / ratio
-            radius: Math.min(Preferences.previewRadius, width / 2, height / 2)
-            color: "transparent"
-            border.width: Preferences.previewBorder ? Preferences.previewBorderWidth : 0
-            border.color: Theme.highlight
-            contentUnderBorder: true
-            contentInsideBorder: false
-            opacity: 0
-            visible: !root.failed && (slot.isHover || !root.frontHiddenForHover)
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Preferences.motionDuration
-                    easing.type: Easing.OutCubic
-                }
-            }
-            Image {
-                id: image
-                anchors.fill: parent
-                asynchronous: !slot.isHover
-                cache: false
-                retainWhileLoading: true
-                fillMode: Image.PreserveAspectFit
-                sourceSize: Qt.size(1920, 1440)
+    Rectangle {
+        id: shadowSource
+        x: root.activeSlot ? root.activeSlot.x : 0
+        y: root.activeSlot ? root.activeSlot.y : 0
+        width: root.activeSlot ? root.activeSlot.width : 0
+        height: root.activeSlot ? root.activeSlot.height : 0
+        radius: root.activeSlot ? root.activeSlot.radius : 0
+        color: "#d8080c14"
+        visible: false
+    }
+    MultiEffect {
+        z: -1
+        source: shadowSource
+        anchors.fill: shadowSource
+        readonly property real slotOpacity: Math.max(
+            root.activeSlot ? root.activeSlot.opacity : 0,
+            (!root.frontHiddenForHover && root.retiring) ? root.retiring.opacity : 0
+        )
+        visible: !root.failed && root.activeSlot !== null && slotOpacity > 0.01
+        opacity: slotOpacity
+        shadowEnabled: true
+        shadowBlur: 0.9
+        shadowHorizontalOffset: 0
+        shadowVerticalOffset: 10
+        shadowColor: "#7002050c"
+        autoPaddingEnabled: true
+        blurMax: 36
+    }
+
+    component PreviewSlot: ClippingRectangle {
+        id: slot
+        property int ticket: 0
+        property int imageId: -1
+        property real ratio: 1
+        property bool isHover: false
+        property alias source: image.source
+        readonly property int status: image.status
+        onStatusChanged: slot.isHover ? root.acceptHover(slot) : root.accept(slot)
+        anchors.centerIn: parent
+        width: Math.min(root.width, root.height * ratio)
+        height: width / ratio
+        radius: Math.min(Preferences.previewRadius, width / 2, height / 2)
+        color: "transparent"
+        border.width: Preferences.previewBorder ? Preferences.previewBorderWidth : 0
+        border.color: slot.isHover ? Theme.accentBorder : Theme.previewBorderColor
+        contentUnderBorder: true
+        contentInsideBorder: false
+        opacity: 0
+        visible: !root.failed && (slot.isHover || !root.frontHiddenForHover)
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Preferences.motionDuration
+                easing.type: Easing.OutCubic
             }
         }
+        Image {
+            id: image
+            anchors.fill: parent
+            asynchronous: !slot.isHover
+            cache: false
+            retainWhileLoading: true
+            fillMode: Image.PreserveAspectFit
+            sourceSize: Qt.size(1920, 1440)
+        }
+        Rectangle {
+            visible: slot.isHover
+            anchors {
+                left: parent.left
+                bottom: parent.bottom
+                margins: 14
+            }
+            implicitWidth: hoverLabelRow.implicitWidth + 18
+            implicitHeight: 26
+            radius: 13
+            color: "#b80d121a"
+            border.width: 1
+            border.color: Theme.border
+            Row {
+                id: hoverLabelRow
+                anchors.centerIn: parent
+                spacing: 7
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.accent
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "悬停预览"
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                }
+            }
+        }
+    }
+
+    Component {
+        id: imageComponent
+        PreviewSlot {}
     }
     Timer {
         id: cleanup
@@ -217,57 +284,71 @@ Item {
     Rectangle {
         id: statusMessage
         anchors.centerIn: parent
-        width: statusContent.implicitWidth + 40
-        height: statusContent.implicitHeight + 32
+        width: statusContent.implicitWidth + 48
+        height: statusContent.implicitHeight + 36
         radius: Theme.cardRadius
         color: Theme.card
         border.width: 1
-        border.color: Theme.highlight
+        border.color: Theme.border
         visible: root.failed || (root.loading && !delayedSpinner.running)
         Column {
             id: statusContent
             anchors.centerIn: parent
-            spacing: 10
-        Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            name: root.failed ? "CircleAlert" : "LoaderCircle"
-            color: root.failed ? Theme.error : Theme.accentInk
-            RotationAnimator on rotation {
-                from: 0
-                to: 360
-                duration: 800
-                loops: Animation.Infinite
-                running: root.loading && Preferences.animations
+            spacing: 12
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 40
+                height: 40
+                radius: 20
+                color: root.failed ? Theme.errorSoft : Theme.accentSoft
+                border.width: 1
+                border.color: root.failed ? "#45f87171" : Theme.accentBorder
+                Icon {
+                    anchors.centerIn: parent
+                    name: root.failed ? "CircleAlert" : "LoaderCircle"
+                    color: root.failed ? Theme.error : Theme.accent
+                    RotationAnimator on rotation {
+                        from: 0
+                        to: 360
+                        duration: 800
+                        loops: Animation.Infinite
+                        running: root.loading && Preferences.animations
+                    }
+                }
             }
-        }
-        Text {
-            text: root.failed ? "图片无法加载" : "正在加载图片"
-            font.family: Theme.fontFamily
-            font.pixelSize: 13
-            color: Theme.text
-        }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: root.failed ? "图片无法加载" : "正在加载图片"
+                font.family: Theme.fontFamily
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                color: Theme.text
+            }
             AbstractButton {
                 id: retryButton
                 visible: root.failed
                 anchors.horizontalCenter: parent.horizontalCenter
-                implicitWidth: 90
-                implicitHeight: 32
+                implicitWidth: 108
+                implicitHeight: 34
                 text: "刷新重试"
                 Accessible.name: text
                 activeFocusOnTab: true
+                hoverEnabled: true
                 onClicked: Gallery.refresh()
                 background: Rectangle {
-                    radius: Theme.buttonRadius
-                    color: Theme.accent
-                    border.width: retryButton.visualFocus ? 2 : 0
-                    border.color: Theme.accentInk
+                    radius: 10
+                    color: retryButton.down ? Qt.darker(Theme.accent, 1.08) : retryButton.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+                    border.width: retryButton.visualFocus ? 2 : 1
+                    border.color: retryButton.visualFocus ? Theme.highlight : "#38ffffff"
                 }
                 contentItem: Text {
                     text: retryButton.text
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: Theme.text
+                    color: Theme.accentOnFill
                     font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
                 }
             }
             ActionButton {

@@ -209,20 +209,37 @@ Item {
         context.reset();
         const width = canvas.width;
         const height = canvas.height;
+        if (width <= 0 || height <= 0)
+            return;
         const startY = height * 0.62;
         const controlY = -height * 0.48;
+        const r = Math.round(Theme.accent.r * 255);
+        const g = Math.round(Theme.accent.g * 255);
+        const b = Math.round(Theme.accent.b * 255);
+        const haloGrad = context.createLinearGradient(0, 0, width, 0);
+        haloGrad.addColorStop(0.0, `rgba(${r},${g},${b},0)`);
+        haloGrad.addColorStop(0.25, `rgba(${r},${g},${b},0.08)`);
+        haloGrad.addColorStop(0.5, `rgba(${r},${g},${b},0.22)`);
+        haloGrad.addColorStop(0.75, `rgba(${r},${g},${b},0.08)`);
+        haloGrad.addColorStop(1.0, `rgba(${r},${g},${b},0)`);
         context.lineCap = "round";
         context.beginPath();
         context.moveTo(0, startY);
         context.quadraticCurveTo(width / 2, controlY, width, startY);
-        context.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14);
-        context.lineWidth = 10;
+        context.strokeStyle = haloGrad;
+        context.lineWidth = 8;
         context.stroke();
+        const coreGrad = context.createLinearGradient(0, 0, width, 0);
+        coreGrad.addColorStop(0.0, `rgba(${r},${g},${b},0)`);
+        coreGrad.addColorStop(0.2, `rgba(${r},${g},${b},0.28)`);
+        coreGrad.addColorStop(0.5, `rgba(${r},${g},${b},0.82)`);
+        coreGrad.addColorStop(0.8, `rgba(${r},${g},${b},0.28)`);
+        coreGrad.addColorStop(1.0, `rgba(${r},${g},${b},0)`);
         context.beginPath();
         context.moveTo(0, startY);
         context.quadraticCurveTo(width / 2, controlY, width, startY);
-        context.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.82);
-        context.lineWidth = 1.4;
+        context.strokeStyle = coreGrad;
+        context.lineWidth = 1.3;
         context.stroke();
     }
 
@@ -367,6 +384,10 @@ Item {
     Connections {
         target: Preferences
         function onInfiniteLoopChanged() { root.scheduleModelReset(); }
+    }
+    Connections {
+        target: Theme
+        function onAccentChanged() { railArc.requestPaint(); }
     }
     Component.onCompleted: {
         scheduleModelReset();
@@ -536,22 +557,27 @@ Item {
         z: 3
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 5
-        spacing: 7
+        anchors.bottomMargin: 6
+        spacing: 6
         visible: root.images.length > 1
         Repeater {
             model: Math.min(9, root.images.length)
             Rectangle {
                 required property int index
-                width: index === root.paginationDotIndex ? 8 : 5
-                height: width
-                radius: width / 2
+                width: index === root.paginationDotIndex ? 18 : 5
+                height: 5
+                radius: 2.5
                 color: index === root.paginationDotIndex ? Theme.thumbnailRailDotActive : Theme.thumbnailRailDot
-                opacity: index === root.paginationDotIndex ? 1 : 0.72
+                opacity: index === root.paginationDotIndex ? 1 : 0.65
                 Behavior on width {
                     NumberAnimation {
                         duration: Preferences.animations ? 160 : 0
                         easing.type: Easing.OutCubic
+                    }
+                }
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Preferences.animations ? 160 : 0
                     }
                 }
             }
