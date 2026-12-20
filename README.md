@@ -14,7 +14,7 @@ on Hyprland and reads the full `/data/Wallpapers` library.
 
 The apply button runs `matugen image` on the selected original file, updating
 the wallpaper and application themes through your existing Matugen configuration.
-Only the unframed preview and the bottom thumbnail strip are visible. Surrounding
+The preview sits above a translucent dark toolbar and thumbnail strip. Surrounding
 space is transparent and passes pointer input to the desktop or windows below.
 The picker stays open while browsing; successful application closes it only if
 the selection and window session have not changed. Keyboard focus follows clicks: click the picker to use
@@ -22,11 +22,20 @@ Esc, Ctrl+F, and arrow keys, or another window to type there. Esc dismisses sett
 first, then the picker. Arrow keys browse images outside search and settings.
 The bottom toolbar contains image details, navigation, favorites, apply, settings,
 and close; it wraps into two rows on narrower screens. Settings open above it.
-The fixed pastel theme uses translucent cream surfaces, rounded controls, and
-mint, sky blue, or peach accents. Shared colors, radii, and the local Adwaita Sans
-font are defined in `quickshell/services/Theme.qml`; Chinese text uses system font
-fallback. Existing `mint`, `ice`, and `rose` preference values remain supported.
-Clicking a thumbnail changes the preview without repositioning the strip.
+Settings offer three fixed accents (`mint`, `ice`, `rose`) and an automatic
+option (自动, `wallpaper`) that follows the selected image's primary color.
+Existing preferences are preserved. Shared colors, radii, and the local Adwaita
+Sans font are defined in `quickshell/services/Theme.qml`.
+
+When space permits, the toolbar previews the selected image's primary, secondary,
+tertiary, background and text colors. Hover over the dots for hex values.
+These match the local Matugen star-panel template. In star-panel choose 跟随壁纸
+to receive the new theme when the wallpaper is applied.
+
+Hovering a thumbnail temporarily crossfades to a preview at its own aspect ratio.
+Moving to the toolbar or pressing Enter once during hover restores the selection.
+Clicking a thumbnail selects it without repositioning the strip. Hover alone
+never samples colors or changes the wallpaper.
 Moving the pointer across the thumbnails raises nearby images in a smooth wave.
 The wave follows horizontal scrolling, settles when the pointer leaves, and is
 disabled by the appearance settings' animation switch. Extra space above the
@@ -62,6 +71,13 @@ Install `uv`, Python 3.11+, Quickshell, and Matugen first. The first `launch.sh`
 invocation uses `uv sync --locked` to install Pillow in `.venv`.
 `HYPR_WALLPAPER_PYTHON`, `HYPR_WALLPAPER_CACHE`, and
 `HYPR_WALLPAPER_MATUGEN` are available for isolated tests or alternate installs.
+After the selected preview loads, a 160 ms debounce precedes
+`matugen --dry-run -j hex image` on the original file. GNU `timeout` limits
+sampling to eight seconds. A failed preview leaves Apply available. Refreshing
+or reopening clears the in-memory palette cache. Setting `HYPR_WALLPAPER_MATUGEN`
+disables sampling unless `HYPR_WALLPAPER_PREVIEW_MATUGEN` explicitly points to a
+Matugen executable with dry-run support.
+
 An application task is serialized with a user-level lock and times out after two
 minutes; failures remain visible in the picker and include a bounded diagnostic.
 The most recent Matugen result is stored in the cache's `last-apply.json`.
@@ -167,6 +183,7 @@ instance itself. Run these commands sequentially:
 
 ```sh
 node tests/run-native.cjs
+node tests/run-native.cjs --palette
 node tests/run-native.cjs --broken-image
 node tests/run-native.cjs --backend-failure
 node tests/run-native.cjs --ui
@@ -183,6 +200,8 @@ and keyboard routing with a Wayland virtual pointer. These checks need a C compi
 libwayland-client, wayland-scanner, and the wlr virtual-pointer protocol XML.
 Set `HYPR_WALLPAPER_POINTER_PROTOCOL` to its path if it is not in the system protocol
 directory or `~/Hyprland/protocols`. Build artifacts stay under `/tmp`.
+The `--palette` run uses separate preview and application fixtures to check
+late responses, refresh and reopen, missing colors, and keyboard accent selection.
 The `--broken-image` run checks corrupt-image failure and recovery. The
 `--backend-failure` run injects scan/render exits, malformed replies, and a real
 30-second render timeout, then checks manual recovery without restart loops.

@@ -67,7 +67,7 @@ Singleton {
             previewRadius = clamp(state.previewRadius, 0, 32, 16);
             previewBorderWidth = clamp(state.previewBorderWidth, 0, 4, 1);
             duration = clamp(state.duration, 100, 500, 220);
-            accentName = ["mint", "ice", "rose"].includes(state.accentName) ? state.accentName : "mint";
+            accentName = ["mint", "ice", "rose", "wallpaper"].includes(state.accentName) ? state.accentName : "mint";
             const directory = (Quickshell.env("HYPR_WALLPAPER_DIR") || "/data/Wallpapers").replace(/\/$/, "");
             const legacyPath = id => Number.isInteger(id) && Legacy.entries[id] ? directory + "/" + Legacy.entries[id].name : "";
             favorites = Array.isArray(state.favorites) ? [...new Set(state.favorites.map(value => typeof value === "string" ? value : legacyPath(value)).filter(value => value.startsWith("/")))] : [];

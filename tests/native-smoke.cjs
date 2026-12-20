@@ -257,9 +257,19 @@ function passed(name) { console.log(`PASS ${name}`); }
   assert.equal(appearance.thumbnailSpacing, 12);
   assert.equal(appearance.duration, 240);
   assert.equal(appearance.accentName, 'ice');
-  key('TAB'); key('TAB'); key('SPACE');
-  key('TAB'); key('SPACE');
-  assert.equal(state().shown, true);
+  // Follow the visible focus through all remaining swatches before resetting.
+  for (let n = 0; n < 6 && state().ui.focus !== 'reset'; ++n) {
+    const previous = state().ui.focus;
+    key('TAB');
+    await until(s => s.ui.focus !== previous, 'advance swatch focus');
+  }
+  assert.equal(state().ui.focus, 'reset');
+  key('SPACE');
+  await until(s => s.accentName === 'mint', 'default accent restored');
+  key('TAB');
+  await until(s => s.ui.focus === 'closeButton', 'focus wraps to close');
+  key('SPACE');
+  await until(s => s.shown && !s.ui.settingsOpen, 'settings dismissed');
   key('ESCAPE');
   await until(s => !s.mounted, 'settings session closed');
   const reset = JSON.parse(fs.readFileSync(initial.configPath, 'utf8'));

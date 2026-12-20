@@ -4,6 +4,7 @@ import Quickshell
 import qs.services
 
 Singleton {
+    id: root
     readonly property string fontFamily: "Adwaita Sans"
 
     readonly property color panel: "#e00e131b"
@@ -30,7 +31,9 @@ Singleton {
     readonly property color butter: "#fde68a"
     readonly property color error: "#f87171"
     readonly property color errorSoft: "#28f87171"
-    readonly property color accent: Preferences.accentName === "ice" ? ice : Preferences.accentName === "rose" ? rose : mint
+    property color accent: Preferences.accentName === "wallpaper" ? (PalettePreview.primary || mint)
+        : Preferences.accentName === "ice" ? ice : Preferences.accentName === "rose" ? rose : mint
+    Behavior on accent { ColorAnimation { duration: root.motionDuration } }
     readonly property color accentInk: accent
     readonly property color accentOnFill: "#0a1418"
     readonly property color accentSoft: Qt.rgba(accent.r, accent.g, accent.b, 0.16)

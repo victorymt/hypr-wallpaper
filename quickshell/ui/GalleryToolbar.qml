@@ -269,6 +269,11 @@ Item {
                 elide: Text.ElideRight
             }
         }
+        PaletteStrip {
+            visible: root.width >= 750 && !!Gallery.selected && !root.hasErrors
+            compact: root.stacked ? root.width < 880 : root.width < 1360
+            Layout.rightMargin: 8
+        }
         IconButton {
             id: detailsButton
             objectName: "errorDetails"

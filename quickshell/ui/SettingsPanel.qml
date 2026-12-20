@@ -486,6 +486,11 @@ FocusScope {
                             name: "rose",
                             label: "蜜桃粉",
                             color: Theme.rose
+                        },
+                        {
+                            name: "wallpaper",
+                            label: "自动跟随选中壁纸",
+                            color: Theme.mint
                         }
                     ]
                     AbstractButton {
@@ -493,17 +498,30 @@ FocusScope {
                         objectName: modelData.name + "Swatch"
                         required property var modelData
                         required property int index
-                        KeyNavigation.tab: index < 2 ? swatches.itemAt(index + 1) : reset
+                        KeyNavigation.tab: index < swatches.count - 1 ? swatches.itemAt(index + 1) : reset
                         KeyNavigation.backtab: index > 0 ? swatches.itemAt(index - 1) : Preferences.previewBorder ? borderWidthSlider.focusControl : radiusSlider.focusControl
-                        implicitWidth: 30
+                        readonly property bool automatic: modelData.name === "wallpaper"
+                        implicitWidth: automatic ? 52 : 30
                         implicitHeight: 30
                         hoverEnabled: true
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.text: modelData.label
+                        ToolTip.delay: 400
                         Accessible.name: modelData.label
                         activeFocusOnTab: true
                         onClicked: Preferences.accentName = modelData.name
                         contentItem: Item {
+                            Text {
+                                anchors.centerIn: parent
+                                visible: swatch.automatic
+                                text: "自动"
+                                color: swatch.automatic && Preferences.accentName === "wallpaper" ? Theme.accent : Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                            }
                             Rectangle {
                                 anchors.centerIn: parent
+                                visible: !swatch.automatic
                                 width: 20
                                 height: 20
                                 radius: 10
@@ -536,7 +554,7 @@ FocusScope {
                 id: reset
                 objectName: "reset"
                 KeyNavigation.tab: closeButton
-                KeyNavigation.backtab: swatches.itemAt(2)
+                KeyNavigation.backtab: swatches.itemAt(swatches.count - 1)
                 Layout.fillWidth: true
                 implicitHeight: 36
                 hoverEnabled: true

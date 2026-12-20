@@ -37,6 +37,35 @@ const environment = {
   HYPR_WALLPAPER_TEST_LOG: path.join(directory, 'apply.jsonl'),
   HYPR_WALLPAPER_TEST_EXIT: exitFile,
 };
+if (process.argv.includes('--palette')) {
+  const sampler = path.join(directory, 'sampler');
+  fs.writeFileSync(sampler, `#!${path.join(root, '.venv/bin/python')}
+import json, signal, sys, time
+from pathlib import Path
+number = int(Path(sys.argv[-1]).name[:2])
+interrupted = False
+def mark_interrupted(*args):
+    global interrupted
+    interrupted = True
+if number == 1:
+    signal.signal(signal.SIGTERM, mark_interrupted)
+with (Path(__file__).parent / 'samples.jsonl').open('a') as log:
+    print(json.dumps(sys.argv[1:]), file=log)
+if number == 15:
+    print('not a palette')
+    sys.exit(0)
+if number == 1:
+    time.sleep(0.6)
+colors = ('#f3a8ba' if number == 0 else '#ffab99' if number == 1 else '#80dbf7', '#b6cde4', '#ead9bf', '#142232', '#ebf2f5')
+roles = ('primary', 'secondary', 'tertiary', 'surface_container_low', 'on_surface')
+print(json.dumps({'colors': {k: {'default': {'color': v}} for k, v in zip(roles, colors)}}), flush=True)
+if interrupted:
+    with (Path(__file__).parent / 'late.log').open('a') as log:
+        print(number, file=log)
+`, {mode: 0o700});
+  environment.HYPR_WALLPAPER_PREVIEW_MATUGEN = sampler;
+  fs.writeFileSync(environment.HYPR_WALLPAPER_CONFIG, JSON.stringify({accentName: 'wallpaper', selectedPath: path.join(library, fs.readdirSync(library).sort()[0])}));
+}
 if (process.argv.includes('--ui-read-error')) fs.mkdirSync(environment.HYPR_WALLPAPER_CONFIG);
 if (process.argv.includes('--backend-failure')) {
   const wrapper = path.join(directory, 'python-with-faults');
@@ -53,7 +82,9 @@ let started = false;
 try {
   run('./launch.sh', ['start']);
   started = true;
-  if (process.argv.some(arg => ['--ui', '--ui-read-error', '--ui-save-error', '--ui-details'].includes(arg))) {
+  if (process.argv.includes('--palette')) {
+    run('node', ['tests/native-palette.cjs']);
+  } else if (process.argv.some(arg => ['--ui', '--ui-read-error', '--ui-save-error', '--ui-details'].includes(arg))) {
     run('node', ['tests/native-ui.cjs', ...process.argv.slice(2)], 180000);
   } else if (process.argv.includes('--backend-failure')) {
     run('node', ['tests/native-backend-failure.cjs'], 90000);

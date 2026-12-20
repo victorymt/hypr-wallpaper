@@ -10,6 +10,17 @@ if [[ ! -d "$wallpaper_vfs/qs" ]]; then
   printf 'QML checks NOT RUN: no type metadata at %s/qs. Start the UI or pass its metadata directory.\n' "$wallpaper_vfs" >&2
   exit 1
 fi
+# Resolve each service next to Quickshell's generated singleton declarations.
+# Fall back to the checkout for new files or metadata from another worktree.
+services=()
+for source in "$wallpaper_root"/quickshell/services/*.qml; do
+  registered="$wallpaper_vfs/qs/services/${source##*/}"
+  if [[ "$registered" -ef "$source" ]]; then
+    services+=("$registered")
+  else
+    services+=("$source")
+  fi
+done
 # PanelWindow is registered dynamically by Quickshell; qmllint cannot instantiate it.
 exec /usr/lib/qt6/bin/qmllint --uncreatable-type disable -I "$wallpaper_vfs" -I /usr/lib/qt6/qml \
-  "$wallpaper_root/quickshell/shell.qml" "$wallpaper_root"/quickshell/{services,ui,components}/*.qml
+  "$wallpaper_root/quickshell/shell.qml" "${services[@]}" "$wallpaper_root"/quickshell/{ui,components}/*.qml
