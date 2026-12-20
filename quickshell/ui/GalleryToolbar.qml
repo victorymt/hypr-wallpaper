@@ -292,6 +292,7 @@ Item {
         }
         IconButton {
             id: favoriteButton
+            objectName: "favorite"
             text: Gallery.favorite(Gallery.selected) ? "取消收藏" : "收藏图片"
             iconName: "Heart"
             enabled: !Gallery.empty
@@ -300,6 +301,7 @@ Item {
             onClicked: Preferences.toggleFavorite(Gallery.selected.path)
         }
         ActionButton {
+            objectName: "apply"
             implicitWidth: root.compact ? 100 : 130
             text: ApplyService.busy ? "正在应用" : "应用壁纸"
             busy: ApplyService.busy

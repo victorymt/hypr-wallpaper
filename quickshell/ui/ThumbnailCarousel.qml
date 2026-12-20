@@ -80,8 +80,6 @@ Item {
         if (!item || !root.active || root.settingsOpen || list.dragging)
             return;
         if (item.id === root.selectedId) {
-            hoverCandidate = null;
-            hoverPreviewTimer.stop();
             root.cancelHoverPreview();
             return;
         }
@@ -168,7 +166,9 @@ Item {
 
     function scheduleVisibleRequest() {
         visibleRequestAttempts = 0;
-        visibleRequestTimer.restart();
+        // Keep sampling the latest viewport during a continuous scroll.
+        if (!visibleRequestTimer.running)
+            visibleRequestTimer.start();
     }
 
     function recenter() {
@@ -374,8 +374,7 @@ Item {
     onActiveChanged: if (!active) root.cancelHoverPreview()
     onSettingsOpenChanged: if (settingsOpen) root.cancelHoverPreview()
     onSelectedIdChanged: {
-        if (hoverCandidate)
-            root.cancelHoverPreview();
+        root.cancelHoverPreview();
         if (selectingVisual || modelResetPending) return;
         snapSelectionPending = false;
         const index = images.findIndex(item => item.id === selectedId);
@@ -400,7 +399,7 @@ Item {
     property int visibleRequestAttempts: 0
     Timer {
         id: visibleRequestTimer
-        interval: 120
+        interval: 80
         repeat: false
         onTriggered: {
             if (!root.active || !root.images.length) return;
@@ -496,11 +495,12 @@ Item {
             onPressed: {
                 root.snapSelectionPending = false;
                 root.stopMotion();
-                root.cancelHoverPreview();
+                hoverPreviewTimer.stop();
             }
             onClicked: {
                 root.forceActiveFocus();
                 root.selectThumbnail(index);
+                root.cancelHoverPreview();
             }
             onApplyRequested: root.applyRequested()
         }

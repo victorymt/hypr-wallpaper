@@ -8,6 +8,7 @@ Singleton {
     property bool mounted: false
     property bool shown: false
     property bool windowAlive: false
+    property bool previewing: false
     property int previewReadyId: -1
     property string previewError: ""
     property int epoch: 0
@@ -19,7 +20,7 @@ Singleton {
     property var visibleThumbnailSnapshot: []
     // Plain UI data only; the service never keeps references to window objects.
     property var uiSnapshot: ({})
-    readonly property bool canApply: shown && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy && !Gallery.loading && !Gallery.error
+    readonly property bool canApply: shown && !previewing && Gallery.selectedId >= 0 && previewReadyId === Gallery.selectedId && !ApplyService.busy && !Gallery.loading && !Gallery.error
 
     function open() {
         if (shown)
@@ -78,6 +79,8 @@ Singleton {
             visibleThumbCount: visibleThumbnailSnapshot.filter(item => item.inViewport).length,
             visibleThumbReadyCount: visibleThumbnailSnapshot.filter(item => item.inViewport && item.status === "ready").length,
             previewReadyId,
+            previewing,
+            canApply,
             previewError,
             busy: ApplyService.busy,
             completedId: ApplyService.completedId,

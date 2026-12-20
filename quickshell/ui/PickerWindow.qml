@@ -101,6 +101,18 @@ PanelWindow {
             controls[item.objectName] = Object.assign(itemRect(item), {enabled: item.enabled});
         for (const child of item.children) collectControls(child, controls);
     }
+    Binding {
+        target: Picker
+        property: "previewing"
+        value: Picker.shown && preview.previewing
+    }
+    function applyFromKeyboard() {
+        if (preview.previewing || filmstrip.hoverCandidateId >= 0) {
+            filmstrip.cancelHoverPreview();
+            return;
+        }
+        Picker.requestApply();
+    }
     function publishSnapshot() {
         const controls = {};
         collectControls(content, controls);
@@ -111,9 +123,9 @@ PanelWindow {
             settings: settings.scrollSnapshot(), errors,
             detailsText: details.fullText, copied: details.copied,
             detailsScroll: details.scrollSnapshot(),
-            preview: preview.front ? Object.assign(itemRect(preview.front), {
-                radius: preview.front.radius, borderWidth: preview.front.border.width,
-                slots: (preview.front ? 1 : 0) + (preview.retiring ? 1 : 0) + (preview.pending ? 1 : 0),
+            preview: preview.activeSlot ? Object.assign(itemRect(preview.activeSlot), {
+                radius: preview.activeSlot.radius, borderWidth: preview.activeSlot.border.width,
+                slots: preview.slotCount,
                 hoverCandidateId: filmstrip.hoverCandidateId,
                 hoverPreviewId: preview.hoverPreviewId,
                 hoverPreviewKind: preview.hoverPreviewKind
@@ -179,9 +191,9 @@ PanelWindow {
                 Gallery.select(Gallery.filtered[0].id);
             else if (event.key === Qt.Key_End && !Gallery.empty)
                 Gallery.select(Gallery.filtered[Gallery.filtered.length - 1].id);
-            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                Picker.requestApply();
-            else if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier))
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (!event.isAutoRepeat) window.applyFromKeyboard();
+            } else if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier))
                 filmstrip.focusSearch();
             else
                 return;
@@ -192,11 +204,9 @@ PanelWindow {
             id: preview
             enabled: !window.detailsOpen
             onDetailsRequested: origin => window.openDetails(origin)
-            readonly property real maxImageWidth: Math.max(1, Math.min(content.width >= 1700 ? 1120 : 980, content.width - (content.width < 650 ? 32 : 120)))
-            readonly property real maxImageHeight: Math.max(1, filmstrip.restY - 80)
-            readonly property real ratio: Gallery.selected ? Gallery.selected.width / Gallery.selected.height : 16 / 9
-            width: Math.min(maxImageWidth, maxImageHeight * ratio)
-            height: width / ratio
+            // Each decoded slot fits its own aspect ratio inside this area.
+            width: Math.max(1, Math.min(content.width >= 1700 ? 1120 : 980, content.width - (content.width < 650 ? 32 : 120)))
+            height: Math.max(1, filmstrip.restY - 80)
             x: (content.width - width) / 2
             y: (filmstrip.restY - height) / 2
             opacity: window.reveal
@@ -222,6 +232,8 @@ PanelWindow {
             errorMessage: window.errors[0]?.message ?? ""
             onSettingsRequested: window.settingsOpen = !window.settingsOpen
             onDetailsRequested: origin => window.openDetails(origin)
+            onApplyRequested: window.applyFromKeyboard()
+            onHoverCandidateIdChanged: preview.cancelStaleHover(hoverCandidateId)
             onHoverPreviewRequested: item => preview.showHoverPreview(item)
             onHoverPreviewCleared: preview.clearHoverPreview()
         }

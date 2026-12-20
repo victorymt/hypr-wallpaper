@@ -61,8 +61,8 @@ AbstractButton {
     Accessible.name: item.name
     Accessible.role: Accessible.ListItem
     Accessible.selected: selected
-    Keys.onReturnPressed: applyRequested()
-    Keys.onEnterPressed: applyRequested()
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) applyRequested(); }
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) applyRequested(); }
 
     contentItem: Item {
         id: visualViewport

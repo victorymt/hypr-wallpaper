@@ -82,17 +82,34 @@ function passed(name) { console.log(`PASS ${name}`); }
   const hoverPointer = holdPointer(stripX + hoverTarget.x + hoverTarget.width / 2, thumbnailY, 5000);
   try {
     await until(s => s.ui?.preview?.hoverCandidateId === hoverTarget.id, 'hover candidate');
-    await until(s => s.ui?.preview?.hoverPreviewId === hoverTarget.id, 'hover preview');
+    await until(s => s.previewing && s.ui?.preview?.hoverPreviewId === hoverTarget.id && !s.ui.controls.apply.enabled, 'hover preview suspends apply');
     assert.equal(state().ui.preview.hoverPreviewKind, 'preview', 'hover uses the full preview cache');
     assert.equal(state().selectedId, selectedBeforeHover, 'hover preview does not change selection');
-    passed('hover delay previews the pointed thumbnail without changing selection');
+    key('RETURN');
+    await until(s => !s.previewing && s.ui?.preview?.hoverPreviewId === -1 && s.ui.controls.apply.enabled,
+      'Return restores the selected preview without applying it');
+    assert.equal(state().selectedId, selectedBeforeHover);
+    assert.equal(state().busy, false);
+    assert.equal(state().completedId, -1);
+    passed('hover keeps selection and Return dismisses the temporary preview safely');
   } finally {
     hoverPointer.kill('SIGTERM');
     await delay(100);
     await movePointer(1, 1);
   }
   await until(s => s.ui?.preview?.hoverPreviewId === -1, 'hover preview cleared after leaving');
-  passed('leaving the thumbnail restores the selected preview');
+  const toolbarHover = holdPointer(stripX + hoverTarget.x + hoverTarget.width / 2, thumbnailY, 5000);
+  try {
+    await until(s => s.ui?.preview?.hoverPreviewId === hoverTarget.id, 'second hover preview');
+    const apply = state().ui.controls.apply;
+    await movePointer(g.x + apply.x + apply.width / 2, g.y + apply.y + apply.height / 2);
+    await until(s => !s.previewing && s.ui.preview.hoverPreviewId === -1 && s.ui.controls.apply.enabled
+      && s.previewReadyId === selectedBeforeHover, 'toolbar restores the selected preview');
+  } finally {
+    toolbarHover.kill('SIGTERM');
+    await movePointer(1, 1);
+  }
+  passed('moving directly from a thumbnail to Apply restores the selected preview');
 
   await click(g.x + g.margin + (g.w - g.margin * 2 < 650 ? 12 : 16) + candidate.x + candidate.width / 2,
     thumbnailY);
@@ -125,7 +142,26 @@ function passed(name) { console.log(`PASS ${name}`); }
   await focusPreview();
 
   key('END');
-  await until(s => s.previewReadyId === 15, 'portrait');
+  await until(s => s.previewReadyId === 15 && s.ui.preview.height > s.ui.preview.width
+    && centeredThumbnail(s.visibleThumbs)?.id === 15 && s.visibleThumbReadyCount === s.visibleThumbCount,
+    'portrait and centered thumbnails');
+  const portraitWidth = state().ui.preview.width;
+  const landscape = state().visibleThumbs.find(item => item.inViewport && item.id !== 15
+    && item.x > 0 && item.x + item.width < stripWidth);
+  assert.ok(landscape, 'a visible landscape thumbnail beside the portrait');
+  const landscapeHover = holdPointer(stripX + landscape.x + landscape.width / 2, thumbnailY, 5000);
+  try {
+    await until(s => s.ui?.preview?.hoverPreviewId === landscape.id, 'landscape hover over portrait');
+    const hovered = state().ui.preview;
+    assert.ok(hovered.width > portraitWidth && hovered.width > hovered.height,
+      'landscape preview can use the full area independently of the selected portrait');
+  } finally {
+    landscapeHover.kill('SIGTERM');
+    await movePointer(g.x + g.w / 2, g.y + g.stripY / 2);
+  }
+  await until(s => !s.previewing && s.ui.preview.width === portraitWidth && s.ui.preview.slots === 1,
+    'leaving the rail restores a single portrait slot');
+  passed('landscape hover fits independently of selected portrait and releases its slot');
   key('HOME');
   for (let i = 0; i < 8; i++) key('RIGHT');
   await until(s => s.selectedId === 8 && s.previewReadyId === 8, 'rapid preview');
@@ -166,7 +202,7 @@ function passed(name) { console.log(`PASS ${name}`); }
   passed('Escape releases the surface; interrupted open/close leaves one window');
 
   key('HOME');
-  await until(s => s.previewReadyId === 0, 'first image');
+  await until(s => s.previewReadyId === 0 && centeredThumbnail(s.visibleThumbs)?.id === 0, 'first image centered');
   key('RETURN');
   assert.equal(state().busy, true);
   key('RIGHT');

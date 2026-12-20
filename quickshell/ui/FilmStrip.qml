@@ -13,6 +13,7 @@ Rectangle {
     signal detailsRequested(Item origin)
     signal hoverPreviewRequested(var item)
     signal hoverPreviewCleared
+    signal applyRequested
     readonly property bool searchHasFocus: toolbar.searchHasFocus
     readonly property real cornerRadius: Theme.panelRadius
     readonly property real contentPadding: width < 650 ? 12 : 16
@@ -22,6 +23,7 @@ Rectangle {
     height: toolbarHeight + carousel.implicitHeight
     color: "transparent"
     radius: cornerRadius
+    function cancelHoverPreview() { carousel.cancelHoverPreview(); }
     function focusSearch() { toolbar.focusSearch(); }
     function focusSettings() { toolbar.focusSettings(); }
     function focusDetails() { toolbar.focusDetails(); }
@@ -29,12 +31,6 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         onPressed: root.forceActiveFocus()
-    }
-    HoverHandler {
-        id: waveHover
-        blocking: false
-        enabled: !root.settingsOpen
-        onHoveredChanged: if (!hovered) carousel.cancelHoverPreview()
     }
     ClippingRectangle {
         id: dockShell
@@ -118,8 +114,14 @@ Rectangle {
         height: implicitHeight
         thumbnailHeight: root.thumbnailHeight
         contentPadding: root.contentPadding
+        HoverHandler {
+            id: waveHover
+            blocking: false
+            enabled: !root.settingsOpen
+            onHoveredChanged: if (!hovered) carousel.cancelHoverPreview()
+        }
         waveHovered: waveHover.hovered
-        wavePointerX: waveHover.point.position.x - carousel.x
+        wavePointerX: waveHover.point.position.x
         settingsOpen: root.settingsOpen
         images: Gallery.filtered
         selectedId: Gallery.selectedId
@@ -127,7 +129,7 @@ Rectangle {
         active: Picker.shown
         emptyMessage: Gallery.loading ? "正在读取图片库…" : Gallery.error ? "图片库无法读取，请刷新重试" : !Gallery.images.length ? "壁纸目录为空" : "没有匹配的壁纸"
         onSelectionRequested: imageId => Gallery.select(imageId)
-        onApplyRequested: Picker.requestApply()
+        onApplyRequested: root.applyRequested()
         onHoverPreviewRequested: item => root.hoverPreviewRequested(item)
         onHoverPreviewCleared: root.hoverPreviewCleared()
         onThumbnailDemandChanged: demands => ImageRenderService.updateThumbnailDemand(demands)
